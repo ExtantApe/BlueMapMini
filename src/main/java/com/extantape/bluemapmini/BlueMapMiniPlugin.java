@@ -149,6 +149,22 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    /**
+     * For the minimap (/hud on, /hud mode map): where BlueMap has no map, map mode shows the coordinate line instead,
+     * so say that rather than leave the player wondering where the minimap went.
+     */
+    public void explainMinimapIfNoMap(Player player, boolean showCoords) {
+        if (!hud.mapFor(player.getWorld()).isEmpty()) {
+            explainIfNoPack(player);
+            return;
+        }
+        String why = BlueMapAPI.getInstance().isPresent() ? "BlueMap has no map for this world" : "BlueMap isn't ready yet";
+        player.sendMessage(Component.text(showCoords
+                ? why + ", so you'll see your coordinates here, and the minimap where there's a map."
+                : why + ", and your coordinates are hidden, so nothing shows here. /hud show coords brings them back.", NamedTextColor.YELLOW));
+        if (showCoords) explainIfNoPack(player);
+    }
+
     /** Coordinates need the pack but not a map, so this is all that can stop them appearing. */
     public void explainIfNoPack(Player player) {
         if (!packs.ready(player)) {

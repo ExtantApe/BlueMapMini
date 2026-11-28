@@ -43,7 +43,7 @@ public final class HudManager {
     private final Plugin plugin;
     private final PackService packs;
     private final Map<UUID, HudSession> sessions = new ConcurrentHashMap<>();
-    private final Map<String, String> worldMaps = new HashMap<>();
+    private final WorldMapCache worldMaps = new WorldMapCache(System::currentTimeMillis);
     private final Map<UUID, Boolean> bedrock = new ConcurrentHashMap<>();
     private final ExecutorService builders = Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "BlueMapMini-build");
@@ -146,7 +146,7 @@ public final class HudManager {
     /** The map a world's HUD draws: a configured override, or else its first map by ID. */
     public String mapFor(World world) {
         if (!rendering) return "";
-        return worldMaps.computeIfAbsent(world.getName(), name -> {
+        return worldMaps.get(world.getName(), name -> {
             String override = config.tiles().mapOverrides().get(name);
             if (override != null) return override;
             BlueMapAPI api = BlueMapAPI.getInstance().orElse(null);
@@ -183,22 +183,31 @@ public final class HudManager {
 
             String mapId = mapFor(player.getWorld());
             boolean hasMap = !mapId.isEmpty() || session.pattern;
+            boolean coordsLine = drawsCoordsLine(session.settings.coordsOnly, session.settings.showCoords, hasMap, session.pattern);
             boolean canFull = hasMap && session.fullscreen && com.extantape.bluemapmini.Perms.has(player, "bluemapmini.fullscreen") && config.fullscreen().enabled();
-            if (!shouldShow(player, session, hasMap, canFull)) {
+            if (!shouldShow(player, session, hasMap, coordsLine, canFull)) {
                 hide(player, session);
                 continue;
             }
             resendActionBar(player, session, canFull);
             if (session.building.compareAndSet(false, true)) {
-                Snapshot snapshot = snapshot(player, session, mapId, canFull);
+                Snapshot snapshot = snapshot(player, session, mapId, canFull, coordsLine);
                 submit(builder, session, snapshot);
             }
         }
     }
 
-    private boolean shouldShow(Player player, HudSession session, boolean hasMap, boolean canFull) {
-        boolean coordsOnly = session.settings.coordsOnly && !session.pattern;
-        if (!hasMap && !coordsOnly) return false; // A dimension BlueMap doesn't map. Coordinates don't need one.
+    /**
+     * Whether the HUD draws only the coordinate line: in coordinates mode, and in map mode where the world has no
+     * BlueMap map, unless the player hid the coordinates. The test pattern always draws the map.
+     */
+    static boolean drawsCoordsLine(boolean coordsMode, boolean showCoords, boolean hasMap, boolean pattern) {
+        if (pattern) return false;
+        return coordsMode || !hasMap && showCoords;
+    }
+
+    private boolean shouldShow(Player player, HudSession session, boolean hasMap, boolean coordsOnly, boolean canFull) {
+        if (!hasMap && !coordsOnly) return false; // No map here, and the player hid the coordinates too.
         if (isBedrock(player) || !packs.ready(player)) return false;
         if (!com.extantape.bluemapmini.Perms.has(player, "bluemapmini.use")) return false;
         if (canFull) return true; // Fullscreen is an explicit request, and it works while the minimap is off.
@@ -225,7 +234,7 @@ public final class HudManager {
         }
     }
 
-    private Snapshot snapshot(Player player, HudSession session, String mapId, boolean full) {
+    private Snapshot snapshot(Player player, HudSession session, String mapId, boolean full, boolean coordsLine) {
         PlayerSettings settings = session.settings;
         Location location = player.getLocation();
         int[] death = null;
@@ -236,7 +245,7 @@ public final class HudManager {
         return new Snapshot(mapId, location.getBlockX(), location.getBlockY(), location.getBlockZ(), location.getYaw(), full,
                 full ? settings.fullscreenZoom : settings.zoom, settings.size, settings.offsetX, settings.offsetY,
                 settings.showCoords, settings.showMarkers, visiblePlayers(player, session, location), death, session.pattern,
-                settings.coordsOnly && !full && !session.pattern, frames.themes().resolve(settings.theme),
+                coordsLine && !full, frames.themes().resolve(settings.theme),
                 clockMinutes(player.getWorld(), settings));
     }
 
