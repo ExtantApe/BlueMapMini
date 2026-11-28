@@ -445,10 +445,19 @@ const GROUPS = {
       await sleep(800);
       check('/map there explains and leaves the coordinates up', !!lineOf() && b.hudFrame(pk()).fontName === 'bluemapmini:hud', lineOf());
       await chat(b, '/map');
-      const noMap = await chat(b, '/hud mode map', /no map/);
-      check('/hud mode map there explains why nothing shows', noMap && await until(() => !b.hudFrame(pk()), 3000), noMap);
+      // 0.5.2: map mode falls back to the coordinate line where BlueMap has no map.
+      const noMap = await chat(b, '/hud mode map', /coordinates here/);
+      check('/hud mode map there says the coordinates stand in for the minimap', noMap, noMap);
+      check('In map mode with no map, the coordinate line still shows', await until(() => lineOf()?.startsWith('0 100 0 '), 4000), lineOf());
+      await chat(b, '/hud hide coords'); await sleep(400);
+      check('/hud hide coords hides it there too', await until(() => !b.hudFrame(pk()), 3000));
+      await chat(b, '/hud show coords'); await sleep(400);
+      check('/hud show coords brings it back there', await until(() => lineOf()?.startsWith('0 100 0 '), 3000), lineOf());
+      await chat(b, '/hud off'); await sleep(400);
+      check('/hud off still hides everything there', await until(() => !b.hudFrame(pk()), 3000));
+      await chat(b, '/hud on', /coordinates here/);
       await chat(b, '/hud mode coords', /only coordinates/);
-      check('/hud mode coords brings it back there', await until(() => lineOf(), 3000));
+      check('/hud mode coords keeps it there', await until(() => lineOf(), 3000));
     } finally {
       fs.renameSync(path.join(confs, end + '.off'), path.join(confs, end));
       s.cmd('bluemap reload'); await sleep(9000);
@@ -789,13 +798,15 @@ const GROUPS = {
     const confs = s.path('plugins/BlueMap/maps'); const end = fs.readdirSync(confs).find((f) => /end/i.test(f));
     fs.renameSync(path.join(confs, end), path.join(confs, end + '.off'));
     s.cmd('bluemap reload'); await s.waitLog(/Reloaded|reloaded|Reload/, 30000, s.mark() - 200); await sleep(6000);
-    check('A dimension BlueMap does not map hides the HUD', await until(() => !b.hudFrame(packOf(b)), 6000));
-    const why = await chat(b, '/hud on', /no map|isn't ready/);
-    check('/hud on explains why', why, why);
+    // 0.5.2: in map mode a dimension BlueMap doesn't map shows the coordinate line instead of nothing.
+    const coordsLine = () => { const fr = b.hudFrame(packOf(b)); return fr && fr.runs.length === 0 && fr.icons.length === 0 ? textLines(fr)[0]?.s : null; };
+    check('A dimension BlueMap does not map shows the coordinate line instead', await until(() => coordsLine()?.startsWith('0 100 0 '), 6000), coordsLine());
+    const why = await chat(b, '/hud on', /coordinates here/);
+    check('/hud on explains it', why, why);
     fs.renameSync(path.join(confs, end + '.off'), path.join(confs, end));
     s.cmd('bluemap reload'); await sleep(9000);
-    await until(() => b.hudFrame(packOf(b)), 8000);
-    check('The map returns after BlueMap reloads', !!b.hudFrame(packOf(b)));
+    await until(() => { const fr = b.hudFrame(packOf(b)); return fr && fr.runs.length > 0; }, 15000);
+    check('The minimap returns when the map comes back, without a restart', (b.hudFrame(packOf(b))?.runs.length ?? 0) > 0);
     s.cmd('execute in minecraft:overworld run tp Tester 0 120 0'); await sleep(1200);
     await expectMap('Back in the Overworld', b, OVER, 2, 0, 0, 32, 32, 2);
     baseConfig(); fs.writeFileSync(CFG, fs.readFileSync(CFG, 'utf8').replace('map-overrides: {}', `map-overrides:\n    world: ${netherMap}`)); await reload();

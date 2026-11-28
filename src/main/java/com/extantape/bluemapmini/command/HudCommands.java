@@ -307,7 +307,7 @@ public final class HudCommands {
 
     private void explainIfHidden(Player player, HudSession session) {
         if (session.settings().coordsOnly) plugin.explainIfNoPack(player);
-        else plugin.explainIfNoMap(player);
+        else plugin.explainMinimapIfNoMap(player, session.settings().showCoords);
     }
 
     private static String hudName(HudSession session) {
