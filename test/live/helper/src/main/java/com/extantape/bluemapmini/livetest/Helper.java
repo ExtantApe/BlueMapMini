@@ -39,9 +39,18 @@ public final class Helper extends JavaPlugin {
     private final Map<UUID, PermissionAttachment> permissions = new HashMap<>();
     private final Map<String, BossBar> adventureBars = new HashMap<>();
     private org.bukkit.boss.BossBar plainBar;
+    /** Permissions to give a player as they log in, by name, for checks made before they can be online. */
+    private final Map<String, String> joinPermissions = new HashMap<>();
 
     @Override
+    @SuppressWarnings("deprecation") // The login event is where Posse's paused join check reads permissions.
     public void onEnable() {
+        getServer().getPluginManager().registerEvent(org.bukkit.event.player.PlayerLoginEvent.class,
+                new org.bukkit.event.Listener() {}, org.bukkit.event.EventPriority.LOWEST, (listener, event) -> {
+                    Player p = ((org.bukkit.event.player.PlayerLoginEvent) event).getPlayer();
+                    String node = joinPermissions.get(p.getName());
+                    if (node != null) p.addAttachment(this, node, true);
+                }, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register("bmt", "Live test helper", new BasicCommand() {
                     @Override
@@ -85,6 +94,10 @@ public final class Helper extends JavaPlugin {
                     p.recalculatePermissions();
                     p.updateCommands();
                     say("perm " + a[2] + " " + a[3]);
+                }
+                case "joinperm" -> { // joinperm <name> <node>
+                    joinPermissions.put(a[1], a[2]);
+                    say("joinperm " + a[2]);
                 }
                 case "magicpack" -> { // The old one-pack method, as Magic uses, which clears every other pack.
                     sendSinglePack(player(a[1]), a[2]);

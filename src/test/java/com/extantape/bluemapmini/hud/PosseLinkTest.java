@@ -15,11 +15,31 @@ import java.util.function.BiPredicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Finding Posse's ReachService by reflection. Anything short of Posse's own service counts as no Posse. */
+/** Finding Posse's circles-only check by reflection. Anything short of Posse's own service shows nobody. */
 class PosseLinkTest {
     private final Player viewer = Fakes.fake(Player.class, "viewer", Map.of());
     private final Player friend = Fakes.fake(Player.class, "friend", Map.of());
     private final Player stranger = Fakes.fake(Player.class, "stranger", Map.of());
+
+    /** The interface as Posse 0.11.0 to 0.11.2 had it. */
+    public interface OlderReachService {
+        boolean mayReach(Player from, Player to);
+    }
+
+    /** A service whose chat check always says yes, so only the circles check can refuse. */
+    private static ReachService circles(BiPredicate<Player, Player> answer) {
+        return new ReachService() {
+            @Override
+            public boolean mayReach(Player from, Player to) {
+                return true;
+            }
+
+            @Override
+            public boolean inSharedCircle(Player viewer, Player to) {
+                return answer.test(viewer, to);
+            }
+        };
+    }
 
     private static Plugin plugin(String version, boolean enabled) {
         PluginMeta meta = Fakes.fake(PluginMeta.class, "meta", Map.of("getVersion", a -> version));
@@ -39,21 +59,36 @@ class PosseLinkTest {
     }
 
     @Test
-    void aRunningPosseAnswersThroughItsService() {
+    void theCirclesCheckAnswersAndChatsCheckIsNeverUsed() {
         Plugin posse = plugin("0.11.3", true);
-        BiPredicate<Player, Player> reach = PosseLink.find(plugins(posse), services(posse, (from, to) -> from == viewer && to == friend));
+        BiPredicate<Player, Player> reach = PosseLink.find(plugins(posse),
+                services(posse, circles((from, to) -> from == viewer && to == friend)));
         assertNotNull(reach);
         assertTrue(reach.test(viewer, friend));
-        assertFalse(reach.test(viewer, stranger));
+        assertFalse(reach.test(viewer, stranger), "chat would allow this one, as in a shared world");
     }
 
     @Test
-    void aMissingDisabledOrOldPosseIsNoPosse() {
-        ReachService yes = (from, to) -> true;
+    void aMissingOrDisabledPosseIsNoPosse() {
+        ReachService yes = circles((from, to) -> true);
         assertNull(PosseLink.find(plugins(null), services(null, yes)), "missing");
-        for (Plugin posse : new Plugin[] {plugin("0.11.3", false), plugin("0.10.0", true), plugin("something odd", true)}) {
-            assertNull(PosseLink.find(plugins(posse), services(posse, yes)));
+        Plugin disabled = plugin("0.11.3", false);
+        assertNull(PosseLink.find(plugins(disabled), services(disabled, yes)), "disabled");
+    }
+
+    @Test
+    void aPosseWithoutTheCirclesCheckIsMarkedAsLackingIt() {
+        for (String version : new String[] {"0.10.0", "something odd"}) {
+            Plugin posse = plugin(version, true);
+            assertSame(PlayerDots.NO_CIRCLES_CHECK,
+                    PosseLink.find(plugins(posse), services(posse, circles((from, to) -> true))), version);
         }
+        Plugin older = plugin("0.11.2", true);
+        for (String name : new String[] {OlderReachService.class.getName(), "com.extantape.posse.api.NoSuchService"}) {
+            assertSame(PlayerDots.NO_CIRCLES_CHECK, PosseLink.find(plugins(older),
+                    Fakes.fake(ServicesManager.class, "services", Map.of()), name), name);
+        }
+        assertFalse(PlayerDots.NO_CIRCLES_CHECK.test(viewer, friend));
     }
 
     @Test
@@ -61,15 +96,16 @@ class PosseLinkTest {
         Plugin posse = plugin("0.11.3", true);
         assertNull(PosseLink.find(plugins(posse), services(posse, null)), "nothing registered");
         Plugin other = Fakes.fake(Plugin.class, "Other", Map.of());
-        assertNull(PosseLink.find(plugins(posse), services(other, (from, to) -> true)), "another plugin's answer");
+        assertNull(PosseLink.find(plugins(posse), services(other, circles((from, to) -> true))),
+                "another plugin's answer");
     }
 
     @Test
     void aCheckThatThrowsInsidePosseThrowsHereAndIsNeverAYes() {
         Plugin posse = plugin("0.11.3", true);
-        BiPredicate<Player, Player> reach = PosseLink.find(plugins(posse), services(posse, (from, to) -> {
+        BiPredicate<Player, Player> reach = PosseLink.find(plugins(posse), services(posse, circles((from, to) -> {
             throw new UnsupportedOperationException("broken");
-        }));
+        })));
         assertThrows(IllegalStateException.class, () -> reach.test(viewer, friend));
     }
 }

@@ -124,6 +124,20 @@ class PlayerDotsTest {
     }
 
     @Test
+    void aPosseWithoutTheCirclesCheckMeansNoDotsAndIsSaidOnceWithNoNames() {
+        posse.set(PlayerDots.NO_CIRCLES_CHECK);
+        PlayerDots dots = dots(DotRule.Audience.POSSE);
+        for (long at : new long[] {0, 60_000, 600_000}) {
+            clock.set(at);
+            assertEquals(List.of(), dots.keep(viewer, nearby));
+            dots.warnIfOff();
+        }
+        assertTrue(dots.offForWantOfPosse(), "so the player is told why");
+        assertEquals(List.of(PlayerDots.LACKS_WARNING), log);
+        for (String name : new String[] {"viewer", "friend", "stranger"}) assertFalse(log.getFirst().contains(name));
+    }
+
+    @Test
     void worldLeavesTheListAloneAndNeverAsksPosse() {
         PlayerDots dots = new PlayerDots(() -> fail("Posse was asked"), log::add, clock::get);
         dots.audience(DotRule.Audience.WORLD);

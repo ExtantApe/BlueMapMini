@@ -78,8 +78,10 @@ fullscreen:
 players:
   # Who can be a dot on the map: world or posse.
   #   world  anyone nearby in your world, subject to the settings below
-  #   posse  only players Posse's player groups allow, the same rule as chat and the Tab list. Needs Posse 0.11.0
-  #          or newer. Nobody is shown while Posse is missing, disabled, paused or failing.
+  #   posse  only players who share a Posse circle with you, or when either of you has posse.bypass. Being in the
+  #          same world doesn't count, so this is stricter than chat. With no circles set up in Posse, everyone
+  #          nearby is shown. Needs Posse 0.11.3 or newer. Nobody is shown while Posse is missing, older, disabled,
+  #          paused or failing.
   # Any other value counts as posse, and so does a config.yml that can't be read.
   audience: world
   # Blocks. Players farther away are not shown.

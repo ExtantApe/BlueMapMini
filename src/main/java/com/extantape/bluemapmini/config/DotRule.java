@@ -26,7 +26,7 @@ public record DotRule(Audience audience, String problem) {
     public enum Audience {
         /** Anyone nearby in the viewer's world, subject to the other players settings. */
         WORLD,
-        /** Only players Posse's reach check allows. Nobody while Posse is missing, paused or failing. */
+        /** Only players Posse's circles-only check allows. Nobody while Posse is missing, too old, paused or failing. */
         POSSE
     }
 

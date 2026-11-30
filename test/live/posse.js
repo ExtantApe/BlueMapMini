@@ -1,4 +1,5 @@
-// BlueMapMini with the real Posse: shares and, with players.audience: posse, player dots follow chat circles.
+// BlueMapMini with the real Posse (0.11.3 or newer): shares follow chat, and with players.audience: posse, player
+// dots follow circles only, so two players in different circles never see each other's dots, even in a shared world.
 // Without Posse, sharing is off and there are no dots, never an unfiltered list, and a server without chat rules can
 // choose another audience, such as server or world. Dots are read from the map each bot is actually sent.
 // Usage: node posse.js <dir> <jar> <port> <posseJar>, <dir> and <jar> relative to the work folder.
@@ -9,8 +10,11 @@ const port = +portS;
 const s = new Server(dir, jar, port);
 const installed = s.path('plugins', 'Posse.jar');
 
-// Made-up circles. The overworld is circle-only, so only circles decide who hears whom there.
-const CONFIG = 'circles: [red, blue]\ncircle-only-worlds: [world]\n';
+// Made-up circles. For shares the overworld is circle-only, so only circles decide who receives one. For dots it
+// isn't: chat then reaches everyone in the world, and the dots must still follow the circles.
+const SHARE_CONFIG = 'circles: [red, blue]\ncircle-only-worlds: [world]\n';
+const DOTS_CONFIG = 'circles: [red, blue]\n';
+const MEMBERS = [['Tester', 'red'], ['Alex', 'red'], ['Blair', 'blue']]; // Casey is in no circle.
 
 async function say(bot, command, pattern) {
   const from = bot.chat.length;
@@ -61,6 +65,11 @@ async function reloadWith(edits) {
   return mark;
 }
 
+async function giveCircles() {
+  for (const [who, circle] of MEMBERS) s.cmd(`bmt perm ${who} posse.circle.${circle} true`);
+  await sleep(800);
+}
+
 async function joinAll(names) {
   const bots = {};
   for (const n of names) {
@@ -75,17 +84,16 @@ async function joinAll(names) {
 (async () => {
   let bots = {};
   try {
-    section('BlueMapMini with Posse 0.11.0: shares follow the circles');
+    section('BlueMapMini with Posse: shares follow chat');
     fs.copyFileSync(newJar, installed);
     fs.mkdirSync(s.path('plugins', 'Posse'), { recursive: true });
-    fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), CONFIG);
+    fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), SHARE_CONFIG);
     s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse' });
     await s.start(); await sleep(4000);
-    check('The log says dots follow Posse, with no warning', /Player dots: only players Posse's player groups allow\./.test(s.log) && !OFF_WARNING.test(s.log));
+    check('The log says dots follow Posse, with no warning', /Player dots: only players Posse's circles allow\./.test(s.log) && !OFF_WARNING.test(s.log));
     check('Posse found BlueMapMini\'s share event', /BlueMapMini found: coordinate shares follow the same rules as chat/.test(s.log));
     bots = await joinAll(['Tester', 'Alex', 'Blair', 'Casey']);
-    for (const [who, circle] of [['Tester', 'red'], ['Alex', 'red'], ['Blair', 'blue']]) s.cmd(`bmt perm ${who} posse.circle.${circle} true`);
-    await sleep(800);
+    await giveCircles();
     let marks = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
     const sent = await say(bots.Tester, '/hud share everyone', /Sent your coordinates|weren't sent|can receive/);
     await sleep(600);
@@ -96,11 +104,22 @@ async function joinAll(names) {
     await sleep(600);
     check('Someone with no circle in a circle-only world sends nothing', !Object.entries(bots).some(([n, b]) => n !== 'Casey' && heard(b, marks[n])), lonely);
 
-    section('players.audience: posse: dots follow the circles');
+    for (const b of Object.values(bots)) await b.cleanQuit();
+    await s.stop();
+
+    section('players.audience: posse, in a world that is not circle-only: dots follow the circles');
+    fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), DOTS_CONFIG);
+    await s.start(); await sleep(4000);
+    bots = await joinAll(['Tester', 'Alex', 'Blair', 'Casey']);
+    await giveCircles();
     await gather(bots);
+    const heardAt = bots.Blair.chat.length;
+    bots.Tester.say('same world check');
+    check('Control: chat from one circle reaches another circle in this world',
+      !!(await until(() => bots.Blair.chat.slice(heardAt).find((line) => /same world check/.test(line)), 5000)));
     await checkDots('Tester is sent one dot, for the player in their circle', bots.Tester, onlyTheEastOne);
     await checkDots('Alex is sent one dot back', bots.Alex, (d) => d.length === 1 && d[0].east < -1);
-    await checkDots('A player in another circle is sent no dots', bots.Blair, none);
+    await checkDots('A player in another circle, in the same world, is sent no dots', bots.Blair, none);
     await checkDots('A player with no circle is sent no dots', bots.Casey, none);
     bots.Tester.say('/map'); await sleep(800);
     await checkDots('The fullscreen map has the same one dot', bots.Tester, (d) => d.length === 1 && d[0].east > 0, 3);
@@ -154,22 +173,19 @@ async function joinAll(names) {
     for (const b of Object.values(bots)) await b.cleanQuit();
     await s.stop();
 
-    // Needs a Posse that says no to everyone while paused (every version does). From 0.11.3, a Posse that started
-    // paused also refuses joins without posse.bypass, so these two bots are operators on this throwaway server.
-    section('Posse paused by a broken config.yml, players.audience: posse: no dots, even for operators');
+    // A Posse that started paused refuses joins without posse.bypass, so both bots are given it as they log in, on
+    // this throwaway server. Its circles check still says no to everyone, bypass included.
+    section('Posse paused by a broken config.yml, players.audience: posse: no dots, even with posse.bypass');
     fs.copyFileSync(newJar, installed);
     fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), 'circles: [red, blue\n');
     s.setConfig({ 'players.audience': 'posse' });
     await s.start(); await sleep(4000);
-    for (const n of ['Tester', 'Alex']) s.cmd(`op ${n}`);
-    await sleep(1500);
+    for (const n of ['Tester', 'Alex']) await s.run(`bmt joinperm ${n} posse.bypass`, /BMT joinperm posse\.bypass/, 5000);
     bots = await joinAll(['Tester', 'Alex']);
     await gather(bots);
     await checkDots('Tester is sent a map with no dots', bots.Tester, none);
     await reloadWith({ 'players.audience': 'world' });
     await checkDots('Control: with world, Tester is sent the dot', bots.Tester, count(1));
-    for (const n of ['Tester', 'Alex']) s.cmd(`deop ${n}`);
-    await sleep(500);
     for (const b of Object.values(bots)) await b.cleanQuit();
     await s.stop();
   } catch (e) {

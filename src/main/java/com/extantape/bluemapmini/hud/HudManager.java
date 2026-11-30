@@ -32,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 
 /**
  * The update loop. Each cycle snapshots players on the main thread, then background threads compare
@@ -278,15 +279,22 @@ public final class HudManager {
         if (!session.settings.showPlayers || !com.extantape.bluemapmini.Perms.has(viewer, "bluemapmini.seeplayers")) return new int[0];
         HudConfig.Players rules = config.players();
         BlueMapAPI api = rules.hideBlueMapHidden() ? BlueMapAPI.getInstance().orElse(null) : null;
+        Predicate<Player> hiddenOnWebMap =
+                other -> api != null && !api.getWebApp().getPlayerVisibility(other.getUniqueId());
+        return dotPositions(dots, viewer, at, viewer.getWorld().getPlayers(), rules, hiddenOnWebMap);
+    }
+
+    /** The x and z of every player this viewer is sent as a dot, in pairs. */
+    static int[] dotPositions(PlayerDots dots, Player viewer, Location at, List<Player> others, HudConfig.Players rules,
+                              Predicate<Player> hiddenOnWebMap) {
         double radiusSquared = (double) rules.radius() * rules.radius();
-        List<Player> others = viewer.getWorld().getPlayers();
         List<Player> candidates = new ArrayList<>(others.size());
         for (Player other : others) {
             if (other == viewer) continue;
             if (rules.hideVanished() && (isVanished(other) || !viewer.canSee(other))) continue;
             if (rules.hideSpectators() && other.getGameMode() == GameMode.SPECTATOR) continue;
             if (rules.hideInvisible() && other.hasPotionEffect(PotionEffectType.INVISIBILITY)) continue;
-            if (api != null && !api.getWebApp().getPlayerVisibility(other.getUniqueId())) continue;
+            if (hiddenOnWebMap.test(other)) continue;
             if (other.getLocation().distanceSquared(at) > radiusSquared) continue;
             candidates.add(other);
         }

@@ -314,7 +314,7 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         if (dotRule.problem() != null) getLogger().warning(dotRule.problem());
         getLogger().info("Player dots: " + (dotRule.audience() == DotRule.Audience.WORLD
                 ? "everyone nearby in the same world."
-                : "only players Posse's player groups allow."));
+                : "only players Posse's circles allow."));
         hud.dots().warnIfOff();
     }
 
