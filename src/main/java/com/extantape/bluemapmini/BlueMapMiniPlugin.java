@@ -1,6 +1,7 @@
 package com.extantape.bluemapmini;
 
 import com.extantape.bluemapmini.command.HudCommands;
+import com.extantape.bluemapmini.config.DotRule;
 import com.extantape.bluemapmini.config.HudConfig;
 import com.extantape.bluemapmini.hud.FrameBuilder;
 import com.extantape.bluemapmini.hud.HudManager;
@@ -53,6 +54,7 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     private static final int LOOK_DOWN_PITCH = 80;
 
     private HudConfig config;
+    private DotRule dotRule;
     private PackService packs;
     private HudManager hud;
     private GridCache grid;
@@ -70,6 +72,7 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         config = HudConfig.from(getConfig());
         packs = new PackService(this, getDataFolder().toPath().resolve("pack"));
         hud = new HudManager(this, packs);
+        readDotRule();
         shares = new ShareService(this);
         shareMenu = new ShareMenu(this, shares);
         rebuildPack();
@@ -105,8 +108,10 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     /** Re-reads config.yml. Players get the pack again only if its contents changed. */
     public void reload() {
         reloadConfig();
+        readDotRule();
         config = HudConfig.from(getConfig());
         logShareAudience();
+        logDotAudience();
         boolean changed = rebuildPack();
         stopRendering();
         BlueMapAPI.getInstance().ifPresent(this::startRendering);
@@ -135,7 +140,17 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         HudSession session = hud.session(player);
         boolean open = !session.fullscreen();
         hud.setFullscreen(player, session, open);
-        if (open) explainIfNoMap(player);
+        if (open) {
+            explainIfNoMap(player);
+            explainIfNoDots(player);
+        }
+    }
+
+    /** Says why there are no player dots, when it's because Posse can't be asked. */
+    public void explainIfNoDots(Player player) {
+        if (!hud.session(player).settings().showPlayers || !Perms.has(player, "bluemapmini.seeplayers")) return;
+        if (!hud.dots().offForWantOfPosse()) return;
+        player.sendMessage(Component.text("Other players aren't shown on the map right now, because the server's player group rules aren't answering.", NamedTextColor.YELLOW));
     }
 
     /** Says why nothing appeared, because otherwise a missing map looks like a broken command. */
@@ -282,6 +297,25 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onServerLoad(ServerLoadEvent event) {
         logShareAudience();
+        logDotAudience();
+    }
+
+    /**
+     * players.audience comes from the file itself: Bukkit answers a broken config.yml with the built-in defaults, and
+     * the default there is the open one.
+     */
+    private void readDotRule() {
+        dotRule = DotRule.read(getDataFolder().toPath().resolve("config.yml"));
+        hud.dotAudience(dotRule.audience());
+    }
+
+    /** Says who can be a dot, and warns about a bad setting or a Posse that can't be asked. */
+    private void logDotAudience() {
+        if (dotRule.problem() != null) getLogger().warning(dotRule.problem());
+        getLogger().info("Player dots: " + (dotRule.audience() == DotRule.Audience.WORLD
+                ? "everyone nearby in the same world."
+                : "only players Posse's player groups allow."));
+        hud.dots().warnIfOff();
     }
 
     /** Says who coordinates can be shared with, and warns about a bad setting. Also run after a reload. */

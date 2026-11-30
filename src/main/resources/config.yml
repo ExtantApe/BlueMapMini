@@ -76,6 +76,12 @@ fullscreen:
   brightness: 0.75
 
 players:
+  # Who can be a dot on the map: world or posse.
+  #   world  anyone nearby in your world, subject to the settings below
+  #   posse  only players Posse's player groups allow, the same rule as chat and the Tab list. Needs Posse 0.11.0
+  #          or newer. Nobody is shown while Posse is missing, disabled, paused or failing.
+  # Any other value counts as posse, and so does a config.yml that can't be read.
+  audience: world
   # Blocks. Players farther away are not shown.
   radius: 512
   hide-vanished: true

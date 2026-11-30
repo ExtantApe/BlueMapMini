@@ -230,6 +230,7 @@ public final class HudCommands {
                 return;
             }
             reply(p, (visible ? "Showing " : "Hiding ") + (part.equals("clock") ? "the clock" : part) + ".");
+            if (part.equals("players") && visible) plugin.explainIfNoDots(p);
             if (part.equals("clock") && visible && !plugin.config().hud().clock()) {
                 error(p, "The clock is turned off on this server, so it won't show.");
             }
@@ -307,7 +308,10 @@ public final class HudCommands {
 
     private void explainIfHidden(Player player, HudSession session) {
         if (session.settings().coordsOnly) plugin.explainIfNoPack(player);
-        else plugin.explainMinimapIfNoMap(player, session.settings().showCoords);
+        else {
+            plugin.explainMinimapIfNoMap(player, session.settings().showCoords);
+            plugin.explainIfNoDots(player);
+        }
     }
 
     private static String hudName(HudSession session) {

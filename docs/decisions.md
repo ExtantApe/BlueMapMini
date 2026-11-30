@@ -26,3 +26,14 @@ Owner decisions for BlueMapHUD, newest first.
 ## 2026-11-14
 
 - **Name (owner, D194, D196):** the plugin is renamed BlueMapMini, so it starts with BlueMap like BlueMapAuth and the other BlueMap add-ons. Released as 0.3.0. The owner asked that no old names be kept, so the Java package, commands, permissions, pack ID, player settings key and folder all use the new name, with no aliases or copies. Sharing stays off until HouseRules is 0.5.0, which hooks the new share event, so shares can never skip chat circles.
+
+## 2026-11-30: Player dots can follow Posse (0.5.3)
+
+A kids' safety design from the Games division, built as handed over. No new owner decision is recorded here.
+
+- The 2026-11-07 row that keeps showing players within 512 blocks to everyone assumed that different groups of players never share a world. A server can't rely on that when it has shared worlds, so `players.audience: posse` keeps a dot only when Posse's reach check allows it. `world` stays the default, so other servers don't change.
+- With `posse`, every doubt means no dots: Posse missing, disabled, older than 0.11.0, not the owner of the registered service, or throwing. One failed check drops all of that viewer's dots. A paused Posse refuses everyone through the same check.
+- Only `world` and `posse` are accepted, read the way `share.audience` values are (trimmed, any case). Everything else is `posse`, including `off`.
+- The setting is read from `config.yml` itself. Bukkit hands out the jar's defaults for a broken file, which would turn the filter off. A readable file without the key stays `world`.
+- Posse is found by reflection through the services manager, so there's still no load-order entry for it.
+

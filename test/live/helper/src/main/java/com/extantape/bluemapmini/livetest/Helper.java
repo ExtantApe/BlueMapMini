@@ -159,6 +159,11 @@ public final class Helper extends JavaPlugin {
                     org.bukkit.World world = Bukkit.createWorld(new org.bukkit.WorldCreator(a[1]).type(org.bukkit.WorldType.FLAT));
                     say("mkworld " + (world != null ? world.getName() : "failed"));
                 }
+                case "disableplugin" -> { // As a plugin manager would, while players are on.
+                    org.bukkit.plugin.Plugin target = Bukkit.getPluginManager().getPlugin(a[1]);
+                    Bukkit.getPluginManager().disablePlugin(target);
+                    say("disableplugin " + a[1] + " enabled=" + target.isEnabled());
+                }
                 case "execute" -> say("perform " + player(a[1]).performCommand(String.join(" ", Arrays.copyOfRange(a, 2, a.length))));
                 default -> say("unknown " + a[0]);
             }

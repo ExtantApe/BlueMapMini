@@ -193,7 +193,7 @@ public final class ShareService {
      * BlueMapMini doesn't send and would let shares skip its groups. The version is null when Posse isn't running.
      * Returns why sharing is off, or null.
      */
-    static String posseGuard(HudConfig.ShareAudience audience, String version) {
+    public static String posseGuard(HudConfig.ShareAudience audience, String version) {
         boolean needsPosse = audience == HudConfig.ShareAudience.POSSE || audience == HudConfig.ShareAudience.POSSE_WORLD_GROUP;
         if (version == null && !needsPosse) return null;
         if (version == null) return "Coordinate sharing is off: share.audience follows Posse's player groups, and Posse isn't running. Install Posse 0.11.0 or newer, or pick another share.audience.";

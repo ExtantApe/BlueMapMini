@@ -2,6 +2,22 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-11-30: Player dots follow Posse (0.5.3)
+
+Fails closed, so it's always covered. The unit tests ran and passed. The live checks are written in `test/live/posse.js` and haven't been run.
+
+| Promise | Covered by |
+| --- | --- |
+| With `posse`, a refused player gets no dot and an allowed one does | unit `PlayerDotsTest.aRefusedPlayerGetsNoDotAndAnAllowedOneDoes`; live (not run) one dot for each of two players in different circles, none for a third, none for a player in no circle, minimap and fullscreen map |
+| No dots with Posse missing, disabled, too old, unregistered, someone else's service, or throwing | unit `PosseLinkTest`, `PlayerDotsTest.aMissingPosseMeansNoDots`, `oneFailingCallDropsEveryDotIncludingOnesAlreadyAllowed`, `aFailingLookupMeansNoDots`; live (not run) without Posse, and Posse disabled while the server runs |
+| No dots while Posse is paused | unit `aPosseThatSaysNoToEveryoneAsItDoesWhilePausedLeavesNoDots`; live (not run) Posse started paused by a broken Posse config |
+| Posse is asked every time, so a change takes effect on the next frame | unit `posseIsAskedAfreshEveryTimeSoDisablingItDropsTheDots` |
+| A bad value, and a broken, empty or unreadable config, count as `posse` | unit `DotRuleTest`; live (not run) a bad value |
+| `world` and a config without the key behave as before | unit `DotRuleTest.aReadableFileWithoutTheSettingKeepsTheOldBehavior`, `PlayerDotsTest.worldLeavesTheListAloneAndNeverAsksPosse`; live (not run) `world` shows everyone |
+
+- Gap, open until a server run: unit tests don't call `HudManager.visiblePlayers`, so only the live checks prove what a player is actually sent.
+- Gap skipped: a broken `config.yml` isn't tried on a server. Bukkit would fall back to the jar's defaults for every setting, which opens the pack server on every address. `DotRuleTest` covers how the file is read.
+
 ## 2026-11-25: Posse rename (0.5.0)
 
 | Promise | Covered by |

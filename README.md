@@ -4,7 +4,7 @@ BlueMapMini: a BlueMap minimap and coordinates HUD for Paper, rendered in game f
 
 It's an unofficial add-on for BlueMap and isn't affiliated with BlueMap's authors.
 
-**Status:** pre-release, version 0.5.2, for Posse 0.11.0. 0.5.2 makes map mode show the coordinate line where BlueMap has no map, instead of nothing. It passed unit tests and the live `coordsonly` and `dimensions` groups (45 checks) on throwaway Paper 26.2; the full live suite wasn't rerun. 0.5.1 only drops a load-order entry that looped with Posse (unit tests and a server rehearsal on a copy of a live server). 0.5.0 passed the full live suite and the real-Posse test (8 checks) on throwaway Paper 26.3 (337 checks, the client font check skipped), 2026-11-25, and on 26.1.2 and 26.2 (337 each) just before the old share keys were dropped; the config change is covered by unit tests there. 0.3.0 passed a full test suite on live Paper 26.1.2, 26.2 and 26.3 servers with real BlueMap tiles, using a protocol bot. 0.4.1 (the share audience setting) passed it again on 26.3 only, 334 of 335 with the client font check skipped, plus the real Posse test. It hasn't been seen in a real game client yet. See [Testing](#testing).
+**Status:** pre-release, version 0.5.3, for Posse 0.11.0 or newer. 0.5.3 adds `players.audience`, so player dots can follow Posse's player groups. It has passed unit tests only (99). It hasn't run on a server yet, and its new live checks are written and not run. 0.5.2 makes map mode show the coordinate line where BlueMap has no map, instead of nothing. It passed unit tests and the live `coordsonly` and `dimensions` groups (45 checks) on throwaway Paper 26.2; the full live suite wasn't rerun. 0.5.1 only drops a load-order entry that looped with Posse (unit tests and a server rehearsal on a copy of a live server). 0.5.0 passed the full live suite and the real-Posse test (8 checks) on throwaway Paper 26.3 (337 checks, the client font check skipped), 2026-11-25, and on 26.1.2 and 26.2 (337 each) just before the old share keys were dropped; the config change is covered by unit tests there. 0.3.0 passed a full test suite on live Paper 26.1.2, 26.2 and 26.3 servers with real BlueMap tiles, using a protocol bot. 0.4.1 (the share audience setting) passed it again on 26.3 only, 334 of 335 with the client font check skipped, plus the real Posse test. It hasn't been seen in a real game client yet. See [Testing](#testing).
 
 - Requires Paper 26.1 or newer, Java 25, and a BlueMap version that matches your server (see below). Java Edition only. Paper 1.21.11 and older aren't supported.
 - Works alongside other resource packs, because it never overrides a shader and only adds its own files.
@@ -57,7 +57,7 @@ If another plugin owns a name, BlueMapMini backs off: `/map` to `/worldmap`, the
 | --- | --- | --- |
 | `bluemapmini.use` | everyone | Seeing the map at all. Removing it hides everything for that group. |
 | `bluemapmini.fullscreen` | everyone | The fullscreen map. |
-| `bluemapmini.seeplayers` | everyone | Other players on the map. |
+| `bluemapmini.seeplayers` | everyone | Other players on the map. `players.audience` can narrow who shows up. |
 | `bluemapmini.share.send` | everyone | Sharing your coordinates with `/hud share`. |
 | `bluemapmini.share.receive` | everyone | Receiving coordinates other players share. |
 | `bluemapmini.admin` | ops | `/bluemapmini reload`, `debug` and `pack`. |
@@ -86,6 +86,19 @@ The clock follows the coordinates as a small picture and 24-hour time, such as `
 - `clock.frames`: 1 to 24 pictures, 9 rows of 9 characters each. They share the day evenly from 00:00, so 8 frames change every 3 hours.
 
 Up to 8 themes fit in the pack. Every built-in theme passes the same readability test, and the plugin warns about one of yours that doesn't. Text needs a WCAG contrast of 4.5:1 against the plate, and three quarters of each clock picture needs 3:1. Both are checked over ten backgrounds from white to black, including the brightest pure colors. A theme that fails still loads, so you can fix it.
+
+## Player dots
+
+The map shows other players in your world within `players.radius` blocks (512 by default) as dots, with arrows at the edge for those farther off the minimap. Players you can't see stay off it: vanished, spectating, invisible and hidden in BlueMap. `players.audience` decides who else is left out:
+
+- `world`: nobody. This is the default.
+- `posse`: players Posse's player groups don't allow. Needs Posse 0.11.0 or newer. If Posse has no circles set up, it allows everyone.
+
+With `posse`, **no dots are shown** while Posse is missing, disabled, paused, older than 0.11.0 or failing a check. Any other value counts as `posse`, and so does a `config.yml` that's invalid, empty or unreadable. The console says why. When Posse can't be asked, it also warns at most once a minute, and a player who opens the fullscreen map, or runs `/hud show players` or `/hud` with the map hidden, is told that other players aren't shown. A paused Posse answers no, so dots are hidden without those messages, and Posse reports the pause itself.
+
+A `config.yml` from before 0.5.3 doesn't have the key and stays `world`. To turn the filter on, add `audience: posse` under `players:`, run `/bluemapmini reload`, and check that the console says `Player dots: only players Posse's player groups allow.` with no warning after it.
+
+This setting covers BlueMapMini's in-game map only. BlueMap's web map has its own player settings.
 
 ## Sharing coordinates
 
@@ -127,6 +140,7 @@ The plugin sends its pack alongside any others using the multi-pack API, and pla
 - **Other pink boss bars:** the pack makes one boss bar color transparent, so another plugin's bar in that color disappears too. Choose a color with `pack.boss-bar-color` that nothing else uses.
 - **Repeated pack wipes:** the pack is re-sent once per session. If another plugin clears packs again, the map stays hidden for that player until they rejoin. This is what stops two plugins fighting in a loop.
 - **Bedrock players:** Geyser and Floodgate players don't get a map, because they can't use the pack.
+- **BlueMap's web map:** `players.audience` doesn't change what BlueMap's own web map shows. Set that in BlueMap.
 
 ## How it works
 
@@ -150,7 +164,7 @@ Real terrain has more color variation than the test map, so expect larger update
 
 The plugin has also been tested on live Paper 26.1.2, 26.2 and 26.3 servers with BlueMap 5.29. A protocol bot played the client. It speaks the 1.21.11 protocol and joined through ViaBackwards, so the packets were translated rather than sent by a real 26.x client. Every frame it received was decoded and compared cell by cell with BlueMap's tile files on disk.
 
-The live tests are in [`test/live`](test/live/README.md), with what they cover and what's simulated. `test/live/run.sh` builds a throwaway server, runs them and deletes it.
+The live tests are in [`test/live`](test/live/README.md), with what they cover and what's simulated. `test/live/run.sh` builds a throwaway server, runs them and deletes it. The lists below come from earlier releases. They don't include `players.audience`, which has unit tests only so far.
 
 **Passed on all three servers:**
 
