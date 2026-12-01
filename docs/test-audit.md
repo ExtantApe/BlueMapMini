@@ -4,7 +4,7 @@ Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE
 
 ## 2026-11-30: Player dots follow Posse (0.5.3)
 
-Fails closed, so it's always covered. The unit tests ran and passed (104). The live checks are written in `test/live/posse.js` and haven't been run.
+Fails closed, so it's always covered. The unit tests ran and passed (113). The live checks are written in `test/live/posse.js` and haven't been run.
 
 | Promise | Covered by |
 | --- | --- |
@@ -16,6 +16,7 @@ Fails closed, so it's always covered. The unit tests ran and passed (104). The l
 | Being allowed by Posse doesn't undo the other filters | unit `HudDotsTest.sharingACircleDoesNotBringBackAPlayerAnotherFilterHides` (vanished, spectator, hidden in BlueMap, out of range); the existing live suite covers invisibility |
 | Posse is asked every time, so a change takes effect on the next frame | unit `posseIsAskedAfreshEveryTimeSoDisablingItDropsTheDots` |
 | A bad value, and a broken, empty or unreadable config, count as `posse` | unit `DotRuleTest`; live (not run) a bad value |
+| A misspelled or misplaced `audience` key, or a repeated key, counts as `posse`; other unknown keys under `players:` only warn; real settings and ordinary words elsewhere are left alone | unit `DotRuleTest.aTopLevelAudienceIsPosse`, `aTopLevelAudienceIsPosseEvenBesideAGoodSetting`, `aMisspelledKeyThatLooksLikeAudienceIsPosse`, `aLookalikeIsPosseWhateverItSaysAndBesideAGoodSetting`, `anAudienceInTheWrongSectionIsPosse`, `aRepeatedKeyIsPosse`, `anUnknownKeyUnderPlayersWarnsAndKeepsTheSetting`, `everyRealPlayersSettingIsKnown`, `ordinaryWordsElsewhereAreNotTakenForAudience`, `theShippedConfigSaysWorld`. No live check, and no test of the plugin writing the warning to the console |
 | `world` and a config without the key behave as before | unit `DotRuleTest.aReadableFileWithoutTheSettingKeepsTheOldBehavior`, `PlayerDotsTest.worldLeavesTheListAloneAndNeverAsksPosse`; live (not run) `world` shows everyone |
 
 - Gap, open until a server run: the unit tests call the filtering method with stand-in players. Only the live checks prove what a client is actually sent.

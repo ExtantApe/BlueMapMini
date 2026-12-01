@@ -10,17 +10,25 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * players.audience: who may be a dot on the map. It's read from the server's own config.yml, apart from the rest of
  * the settings, because Bukkit answers a broken file with the built-in defaults, and the default here is the open one.
  * <p>
  * A readable file without the setting means {@code world}, as before the setting existed. A plain {@code world} or
- * {@code posse} means what it says. Every other case means {@code posse}.
+ * {@code posse} means what it says. A key that looks like the setting, misspelled or in the wrong place, means
+ * {@code posse} whatever else the file says, and so does every other case of doubt. Any other unknown key under
+ * players is only warned about.
  *
  * @param audience who may be a dot
- * @param problem  what to tell the log when the rule is {@code posse} because something was wrong, or null
+ * @param problem  what to warn the log about, or null
  */
 public record DotRule(Audience audience, String problem) {
     public enum Audience {
@@ -31,6 +39,13 @@ public record DotRule(Audience audience, String problem) {
     }
 
     private static final String PATH = "players.audience";
+    /** The other setting with "audience" in it, which is about shared locations and is read elsewhere. */
+    private static final String SHARE_PATH = "share.audience";
+    private static final String PLAYERS = "players.";
+    private static final String WORD = "audience";
+    /** Every setting read under players. {@link HudConfig} reads all of these but audience. */
+    private static final Set<String> PLAYER_KEYS = Set.of("audience", "radius", "hide-vanished", "hide-spectators",
+            "hide-invisible", "hide-bluemap-hidden", "edge-arrows");
 
     private static DotRule world() {
         return new DotRule(Audience.WORLD, null);
@@ -54,13 +69,41 @@ public record DotRule(Audience audience, String problem) {
         YamlConfiguration yaml = new YamlConfiguration();
         Object raw;
         try {
-            yaml.loadFromString(text);
             // Bukkit drops a key with no value, so the raw document is needed to tell that apart from no key.
-            raw = new Yaml(new SafeConstructor(new LoaderOptions())).load(text);
+            // A repeated key would quietly keep only the last one, which could swap posse for world.
+            LoaderOptions options = new LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            raw = new Yaml(new SafeConstructor(options)).load(text);
+            yaml.loadFromString(text);
         } catch (InvalidConfigurationException | RuntimeException e) {
-            return doubt("config.yml isn't valid YAML");
+            String detail = String.valueOf(e.getMessage());
+            return doubt(detail.contains("duplicate key")
+                    ? "config.yml has the same setting twice"
+                    : "config.yml isn't valid YAML");
         }
         if (!(raw instanceof Map<?, ?> root)) return doubt("config.yml is empty or isn't a list of settings");
+
+        List<String> strays = new ArrayList<>();
+        List<String> unknown = new ArrayList<>();
+        scan(root, "", Collections.newSetFromMap(new IdentityHashMap<>()), strays, unknown);
+        DotRule rule = setting(yaml, root);
+
+        List<String> notes = new ArrayList<>();
+        if (rule.problem() != null) notes.add(rule.problem());
+        if (!strays.isEmpty()) {
+            notes.add("config.yml has " + String.join(", ", strays) + ", which looks like players.audience misspelled or"
+                    + " in the wrong place, so player dots follow Posse. Remove it and set players.audience to world or posse.");
+        }
+        if (!unknown.isEmpty()) {
+            notes.add("config.yml has settings under players that BlueMapMini doesn't know: " + String.join(", ", unknown)
+                    + ". They do nothing. Check the spelling.");
+        }
+        Audience audience = strays.isEmpty() ? rule.audience() : Audience.POSSE;
+        return new DotRule(audience, notes.isEmpty() ? null : String.join(" ", notes));
+    }
+
+    /** What players.audience itself says, before looking for stray or unknown keys. */
+    private static DotRule setting(YamlConfiguration yaml, Map<?, ?> root) {
         if (yaml.contains(PATH)) {
             HudConfig.ShareAudience value = HudConfig.ShareAudience.of(String.valueOf(yaml.get(PATH)));
             if (value == HudConfig.ShareAudience.WORLD) return world();
@@ -71,5 +114,66 @@ public record DotRule(Audience audience, String problem) {
         if (!root.containsKey("players")) return world();
         if (!(root.get("players") instanceof Map<?, ?> players)) return doubt("The players section of config.yml has no settings in it");
         return players.containsKey("audience") ? doubt("players.audience has no value") : world();
+    }
+
+    /**
+     * Walks every key in the file. {@code strays} collects keys that look like they were meant to be players.audience,
+     * and {@code unknown} collects other keys under players that the plugin doesn't read.
+     *
+     * @param open the sections being walked, so a file that refers back to itself can't loop
+     */
+    private static void scan(Object node, String parent, Set<Object> open, List<String> strays, List<String> unknown) {
+        if (!(node instanceof Map<?, ?>) && !(node instanceof List<?>)) return;
+        if (!open.add(node)) return;
+        if (node instanceof List<?> list) {
+            for (Object item : list) scan(item, parent, open, strays, unknown);
+        } else {
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) node).entrySet()) {
+                String key = String.valueOf(entry.getKey());
+                String path = parent.isEmpty() ? key : parent + "." + key;
+                if (!path.equals(PATH) && !path.equals(SHARE_PATH)) {
+                    boolean underPlayers = path.startsWith(PLAYERS);
+                    if (looksLikeAudience(key, underPlayers)) {
+                        strays.add(path);
+                    } else if (underPlayers && !path.substring(PLAYERS.length()).contains(".")
+                            && !PLAYER_KEYS.contains(path.substring(PLAYERS.length()))) {
+                        unknown.add(path);
+                    }
+                }
+                scan(entry.getValue(), path, open, strays, unknown);
+            }
+        }
+        open.remove(node);
+    }
+
+    /**
+     * Whether a key reads as "audience": any capitals, with up to two letters wrong, missing, extra or swapped, on its
+     * own or as one word of a longer name. Under players, a word that starts "aud" counts too.
+     */
+    private static boolean looksLikeAudience(String key, boolean underPlayers) {
+        String lower = key.toLowerCase(Locale.ROOT);
+        String joined = lower.replaceAll("[^a-z]", "");
+        if (joined.contains("audien") || distance(joined, WORD) <= 2) return true;
+        for (String word : lower.split("[^a-z]+")) {
+            if (distance(word, WORD) <= 2 || underPlayers && word.startsWith("aud")) return true;
+        }
+        return false;
+    }
+
+    /** Edits needed to turn one word into the other, counting two swapped neighbors as one. */
+    private static int distance(String a, String b) {
+        int[][] d = new int[a.length() + 1][b.length() + 1];
+        for (int i = 0; i <= a.length(); i++) d[i][0] = i;
+        for (int j = 0; j <= b.length(); j++) d[0][j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            for (int j = 1; j <= b.length(); j++) {
+                int change = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                d[i][j] = Math.min(d[i - 1][j - 1] + change, Math.min(d[i - 1][j], d[i][j - 1]) + 1);
+                if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
+                    d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+                }
+            }
+        }
+        return d[a.length()][b.length()];
     }
 }
