@@ -26,3 +26,16 @@ Owner decisions for BlueMapHUD, newest first.
 ## 2026-11-14
 
 - **Name (owner, D194, D196):** the plugin is renamed BlueMapMini, so it starts with BlueMap like BlueMapAuth and the other BlueMap add-ons. Released as 0.3.0. The owner asked that no old names be kept, so the Java package, commands, permissions, pack ID, player settings key and folder all use the new name, with no aliases or copies. Sharing stays off until HouseRules is 0.5.0, which hooks the new share event, so shares can never skip chat circles.
+
+## 2026-11-30: Player dots can follow Posse (0.5.3)
+
+A kids' safety design from the Games division, built as handed over. No new owner decision is recorded here.
+
+- The 2026-11-07 row that keeps showing players within 512 blocks to everyone assumed that different groups of players never share a world. A server can't rely on that when it has shared worlds, so `players.audience: posse` filters the dots with Posse. `world` stays the default, so other servers don't change.
+- **Dots follow circles only** (changed the same day, before release, after a safety review). The first build used Posse's reach check, the rule chat follows. That check also allows anyone in the same world unless the world is circle-only, so players in different circles saw each other's dots in a shared world. Dots now use `inSharedCircle`, added in Posse 0.11.3: a shared circle, or `posse.bypass` on either player. Posse with no circles set up allows everyone. Shares aren't changed and still follow chat.
+- With `posse`, every doubt means no dots: Posse missing, disabled, older than 0.11.3 or without the circles check, not the owner of the registered service, or throwing. It never falls back to the reach check. One failed check drops all of that viewer's dots. A paused Posse refuses everyone through the circles check, bypass included. A Posse without the check is logged once, with no names.
+- Only `world` and `posse` are accepted, read the way `share.audience` values are (trimmed, any case). Everything else is `posse`, including `off`.
+- A typo never leaves the dots open (from a second safety review, the same day). A key that looks like `audience`, anywhere but `players.audience` and `share.audience`, means `posse`, whatever the right line says. A top-level `audience` is one of these. So is a repeated key. Other unknown keys under `players:` are only warned about. "Looks like" is a choice made in the build: any capitals, and up to two letters wrong, missing, extra or swapped, as the whole key or one word of it, and under `players:` any word starting "aud".
+- The setting is read from `config.yml` itself. Bukkit hands out the jar's defaults for a broken file, which would turn the filter off. A readable file without the key stays `world`.
+- Posse is found by reflection through the services manager, so there's still no load-order entry for it.
+

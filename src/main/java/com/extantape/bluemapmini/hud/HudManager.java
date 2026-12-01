@@ -1,5 +1,6 @@
 package com.extantape.bluemapmini.hud;
 
+import com.extantape.bluemapmini.config.DotRule;
 import com.extantape.bluemapmini.config.HudConfig;
 import com.extantape.bluemapmini.pack.PackService;
 import de.bluecolored.bluemap.api.BlueMapAPI;
@@ -31,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 
 /**
  * The update loop. Each cycle snapshots players on the main thread, then background threads compare
@@ -42,6 +44,7 @@ public final class HudManager {
 
     private final Plugin plugin;
     private final PackService packs;
+    private final PlayerDots dots;
     private final Map<UUID, HudSession> sessions = new ConcurrentHashMap<>();
     private final WorldMapCache worldMaps = new WorldMapCache(System::currentTimeMillis);
     private final Map<UUID, Boolean> bedrock = new ConcurrentHashMap<>();
@@ -66,6 +69,17 @@ public final class HudManager {
     public HudManager(Plugin plugin, PackService packs) {
         this.plugin = plugin;
         this.packs = packs;
+        this.dots = new PlayerDots(() -> PosseLink.find(Bukkit.getPluginManager(), Bukkit.getServicesManager()),
+                plugin.getLogger()::warning, System::currentTimeMillis);
+    }
+
+    /** Sets who may be a dot, from players.audience. */
+    public void dotAudience(DotRule.Audience audience) {
+        dots.audience(audience);
+    }
+
+    public PlayerDots dots() {
+        return dots;
     }
 
     /**
@@ -265,23 +279,34 @@ public final class HudManager {
         if (!session.settings.showPlayers || !com.extantape.bluemapmini.Perms.has(viewer, "bluemapmini.seeplayers")) return new int[0];
         HudConfig.Players rules = config.players();
         BlueMapAPI api = rules.hideBlueMapHidden() ? BlueMapAPI.getInstance().orElse(null) : null;
+        Predicate<Player> hiddenOnWebMap =
+                other -> api != null && !api.getWebApp().getPlayerVisibility(other.getUniqueId());
+        return dotPositions(dots, viewer, at, viewer.getWorld().getPlayers(), rules, hiddenOnWebMap);
+    }
+
+    /** The x and z of every player this viewer is sent as a dot, in pairs. */
+    static int[] dotPositions(PlayerDots dots, Player viewer, Location at, List<Player> others, HudConfig.Players rules,
+                              Predicate<Player> hiddenOnWebMap) {
         double radiusSquared = (double) rules.radius() * rules.radius();
-        List<Player> others = viewer.getWorld().getPlayers();
-        int[] positions = new int[others.size() * 2];
-        int count = 0;
+        List<Player> candidates = new ArrayList<>(others.size());
         for (Player other : others) {
             if (other == viewer) continue;
             if (rules.hideVanished() && (isVanished(other) || !viewer.canSee(other))) continue;
             if (rules.hideSpectators() && other.getGameMode() == GameMode.SPECTATOR) continue;
             if (rules.hideInvisible() && other.hasPotionEffect(PotionEffectType.INVISIBILITY)) continue;
-            if (api != null && !api.getWebApp().getPlayerVisibility(other.getUniqueId())) continue;
-            Location position = other.getLocation();
-            if (position.distanceSquared(at) > radiusSquared) continue;
-            positions[count * 2] = position.getBlockX();
-            positions[count * 2 + 1] = position.getBlockZ();
-            count++;
+            if (hiddenOnWebMap.test(other)) continue;
+            if (other.getLocation().distanceSquared(at) > radiusSquared) continue;
+            candidates.add(other);
         }
-        return count * 2 == positions.length ? positions : java.util.Arrays.copyOf(positions, count * 2);
+        // players.audience has the last word, after every check above.
+        List<Player> shown = dots.keep(viewer, candidates);
+        int[] positions = new int[shown.size() * 2];
+        for (int i = 0; i < shown.size(); i++) {
+            Location position = shown.get(i).getLocation();
+            positions[i * 2] = position.getBlockX();
+            positions[i * 2 + 1] = position.getBlockZ();
+        }
+        return positions;
     }
 
     /**

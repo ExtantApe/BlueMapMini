@@ -51,7 +51,7 @@ BMM_ACCEPT_EULA=1 test/live/run.sh 26.1.2 suite:coordsonly,onebar
 | `packurl` | `public-url` with `{sha1}`, the hosted-pack check, and `/bluemapmini pack export`. | 3 min |
 | `storage` | BlueMap starting 8 times next to the plugin, and BlueMap on SQLite read through the HTTP source. | 6 min |
 | `backoff` | Another plugin owning `/map` and `/hud`, and getting them back once it's removed. | 2 min |
-| `posse` | The real Posse with BlueMapMini: shares stay inside chat circles with Posse 0.11.0; without Posse, sharing stays off with `share.audience: posse`, and works with `share.audience: server`. Needs `BMM_POSSE_JAR`. |
+| `posse` | The real Posse with BlueMapMini: shares stay inside chat circles; without Posse, sharing stays off with `share.audience: posse`, and works with `share.audience: server`. With `players.audience: posse` it decodes each viewer's minimap and fullscreen map and counts the player dots: only players in the viewer's circle, in a world that isn't circle-only (chat reaches another circle there, dots don't), none after Posse is disabled, none without Posse, none after Posse starts paused, and everyone again with `world`. It also checks `posse.bypass` seen and seeing, everyone shown when Posse has no circles, and that a misspelled `players.audience` key counts as `posse` and is reported. Needs `BMM_POSSE_JAR`, Posse 0.11.3 or newer. | not timed |
 
 Logs go to `test/live/work/server-<version>-<test>.log`. Each test prints a summary, with any failures and skipped checks.
 
@@ -67,4 +67,4 @@ export BMM_CLIENT_CP="/path/to/client.jar:/path/to/libraries/*"
 
 ## The test-only plugins
 
-`helper/` and `conflict/` are built by `./gradlew build` and are never shipped. The helper is a Paper plugin with one console command, `/bmt`. The conflict plugin is deliberately an old-style Bukkit plugin with `/map` and `/hud` in its `plugin.yml`, to test the back-off. Never install either on a real server.
+`helper/` and `conflict/` are built by `./gradlew build` and are never shipped. The helper is a Paper plugin with one console command, `/bmt`, which can also disable a plugin while the server runs. The conflict plugin is deliberately an old-style Bukkit plugin with `/map` and `/hud` in its `plugin.yml`, to test the back-off. Never install either on a real server.

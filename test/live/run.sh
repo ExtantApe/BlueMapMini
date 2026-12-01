@@ -3,7 +3,7 @@
 # test fails. See README.md in this folder.
 #
 # Usage: test/live/run.sh <paper version> [test...]
-#   tests: suite (default), suite:<group,group>, packurl, storage, load, backoff
+#   tests: suite (default), suite:<group,group>, packurl, storage, load, backoff, posse (needs BMM_POSSE_JAR)
 #   e.g.   test/live/run.sh 26.3 suite packurl storage load backoff
 set -euo pipefail
 

@@ -2,6 +2,26 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-11-30: Player dots follow Posse (0.5.3)
+
+Fails closed, so it's always covered. The unit tests passed (113). The live checks in `test/live/posse.js` passed 46/46 with the real Posse 0.11.3 on 26.1.2, 26.2 and 26.3, and the rest of the live suite passed 341/341 on each, with the client font check skipped.
+
+| Promise | Covered by |
+| --- | --- |
+| With `posse`, a refused player gets no dot and an allowed one does | unit `PlayerDotsTest.aRefusedPlayerGetsNoDotAndAnAllowedOneDoes`, `HudDotsTest.onlyAPlayerTheCirclesCheckAllowsHasAPositionSent`; live one dot for each of two players in one circle, none for a player in another, none for a player in no circle, minimap and fullscreen map; `posse.bypass` seen and seeing; every dot when Posse has no circles |
+| Dots follow circles only, never chat's reach check, so a shared world adds nobody | unit `PosseLinkTest.theCirclesCheckAnswersAndChatsCheckIsNeverUsed`; live in a world that isn't circle-only, chat reaches a player in another circle (control) and neither gets the other's dot. Posse's own unit tests cover what the circles check answers |
+| A Posse without the circles check means no dots, said once with no names | unit `PosseLinkTest.aPosseWithoutTheCirclesCheckIsMarkedAsLackingIt`, `PlayerDotsTest.aPosseWithoutTheCirclesCheckMeansNoDotsAndIsSaidOnceWithNoNames` |
+| No dots with Posse missing, disabled, unregistered, someone else's service, or throwing | unit `PosseLinkTest`, `PlayerDotsTest.aMissingPosseMeansNoDots`, `oneFailingCallDropsEveryDotIncludingOnesAlreadyAllowed`, `aFailingLookupMeansNoDots`, `HudDotsTest.noPosseAnOldPosseOrAFailingCheckSendsNoPositions`; live without Posse, and Posse disabled while the server runs |
+| No dots while Posse is paused | unit `aPosseThatSaysNoToEveryoneAsItDoesWhilePausedLeavesNoDots`; live Posse started paused by a broken Posse config, with two bots given `posse.bypass` as they log in |
+| Being allowed by Posse doesn't undo the other filters | unit `HudDotsTest.sharingACircleDoesNotBringBackAPlayerAnotherFilterHides` (vanished, spectator, hidden in BlueMap, out of range); the existing live suite covers invisibility |
+| Posse is asked every time, so a change takes effect on the next frame | unit `posseIsAskedAfreshEveryTimeSoDisablingItDropsTheDots` |
+| A bad value, and a broken, empty or unreadable config, count as `posse` | unit `DotRuleTest`; live a bad value |
+| A misspelled or misplaced `audience` key, or a repeated key, counts as `posse`; other unknown keys under `players:` only warn; real settings and ordinary words elsewhere are left alone | unit `DotRuleTest.aTopLevelAudienceIsPosse`, `aTopLevelAudienceIsPosseEvenBesideAGoodSetting`, `aMisspelledKeyThatLooksLikeAudienceIsPosse`, `aLookalikeIsPosseWhateverItSaysAndBesideAGoodSetting`, `anAudienceInTheWrongSectionIsPosse`, `aRepeatedKeyIsPosse`, `anUnknownKeyUnderPlayersWarnsAndKeepsTheSetting`, `everyRealPlayersSettingIsKnown`, `ordinaryWordsElsewhereAreNotTakenForAudience`, `theShippedConfigSaysWorld`; live a misspelled `players.audience`, alone and beside `audience: world`, counts as `posse` and the console says so. No live check of a repeated or misplaced key |
+| `world` and a config without the key behave as before | unit `DotRuleTest.aReadableFileWithoutTheSettingKeepsTheOldBehavior`, `PlayerDotsTest.worldLeavesTheListAloneAndNeverAsksPosse`; live `world` shows everyone |
+
+- The unit tests call the filtering method with stand-in players. The live checks show what a bot's client is sent. No real game client has been used.
+- Gap skipped: no live run with a Posse older than 0.11.3. It would need a second Posse jar, and the unit tests cover finding no circles check.
+- Gap skipped: a broken `config.yml` isn't tried on a server. Bukkit would fall back to the jar's defaults for every setting, which opens the pack server on every address. `DotRuleTest` covers how the file is read.
 ## 2026-11-25: Posse rename (0.5.0)
 
 | Promise | Covered by |
