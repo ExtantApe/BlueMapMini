@@ -91,6 +91,8 @@ async function joinAll(names) {
     s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse' });
     await s.start(); await sleep(4000);
     check('The log says dots follow Posse, with no warning', /Player dots: only players Posse's circles allow\./.test(s.log) && !OFF_WARNING.test(s.log));
+    const posseVersion = (s.log.match(/Enabling Posse v(\S+)/) || [])[1];
+    check('The real Posse jar is running, with the circles-only check', !!posseVersion && !/has no circles-only check/.test(s.log), posseVersion);
     check('Posse found BlueMapMini\'s share event', /BlueMapMini found: coordinate shares follow the same rules as chat/.test(s.log));
     bots = await joinAll(['Tester', 'Alex', 'Blair', 'Casey']);
     await giveCircles();
@@ -132,6 +134,55 @@ async function joinAll(names) {
     await checkDots('and counts as posse', bots.Tester, onlyTheEastOne);
     await reloadWith({ 'players.audience': 'posse' });
     await checkDots('Back on posse, one dot', bots.Tester, onlyTheEastOne);
+
+    // A mistyped key, as an owner might leave it. Both forms must count as posse, even though they say world.
+    const configFile = s.path('plugins', 'BlueMapMini', 'config.yml');
+    const goodConfig = fs.readFileSync(configFile, 'utf8');
+    const audienceLine = /^( +)audience: "posse"$/m;
+    check('The config has the players.audience line the mistyped-key checks edit', audienceLine.test(goodConfig));
+    for (const [what, replacement] of [
+      ['A misspelled players.audience key', '$1audiance: "world"'],
+      ['A misspelled key beside audience: world', '$1audience: "world"\n$1audiance: "world"'],
+    ]) {
+      fs.writeFileSync(configFile, goodConfig.replace(audienceLine, replacement));
+      // Show every dot first, so one dot afterwards is the reload's doing.
+      badMark = await reloadWith({});
+      check(`${what} is reported`, /looks like players\.audience misspelled/.test(s.since(badMark)));
+      await checkDots(`${what} counts as posse: one dot`, bots.Tester, onlyTheEastOne);
+      await checkDots(`${what}: another circle still gets none`, bots.Blair, none);
+    }
+    fs.writeFileSync(configFile, goodConfig);
+    await reloadWith({});
+
+    // posse.bypass, both ways. Casey is in no circle and stands south of Tester.
+    s.cmd('bmt perm Casey posse.bypass true');
+    await sleep(800);
+    await checkDots('With posse.bypass, a player with no circle sees all three dots', bots.Casey, count(3));
+    await checkDots('and is seen by Tester, beside the circle-mate', bots.Tester,
+      (d) => d.length === 2 && d.some((x) => x.east > 1) && d.some((x) => x.south > 1 && Math.abs(x.east) <= 1));
+    await checkDots('and by another circle, which sees nobody else', bots.Blair,
+      (d) => d.length === 1 && d[0].east > 1 && d[0].south > 1);
+    s.cmd('bmt perm Casey posse.bypass false');
+    await sleep(800);
+    await checkDots('Without posse.bypass again, Casey is sent no dots', bots.Casey, none);
+    await checkDots('and Tester is back to one', bots.Tester, onlyTheEastOne);
+
+    // No circles set up in Posse: its rules are off, so every dot shows.
+    const posseConfig = s.path('plugins', 'Posse', 'config.yml');
+    const posseReload = async (text) => {
+      fs.writeFileSync(posseConfig, text);
+      const from = s.mark();
+      await s.run('posse reload', /Chat rules are on|No circles are set up/, 20000);
+      await sleep(1500);
+      return s.since(from);
+    };
+    check('Posse reloads with no circles', /No circles are set up/.test(await posseReload('circles: []\n')));
+    await checkDots('With no circles, Tester is sent all three dots', bots.Tester, count(3));
+    await checkDots('and so is another player', bots.Blair, count(3));
+    check('Posse reloads with the circles back', /Chat rules are on/.test(await posseReload(DOTS_CONFIG)));
+    await checkDots('With circles back, one dot again', bots.Tester, onlyTheEastOne);
+    await checkDots('and none for the other circle', bots.Blair, none);
+
     badMark = s.mark();
     await s.run('bmt disableplugin Posse', /BMT disableplugin Posse enabled=false/, 20000);
     await checkDots('Posse disabled mid-run: no dots', bots.Tester, none);
