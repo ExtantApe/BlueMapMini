@@ -3,7 +3,8 @@
 # test fails. See README.md in this folder.
 #
 # Usage: test/live/run.sh <paper version> [test...]
-#   tests: suite (default), suite:<group,group>, packurl, storage, load, backoff, posse (needs BMM_POSSE_JAR)
+#   tests: suite (default), suite:<group,group>, packurl, storage, load, backoff, posse (needs BMM_POSSE_JAR;
+#          BMM_POSSE_OLD_JAR, a Posse 0.11.0 to 0.11.2 jar, adds the older-Posse check)
 #   e.g.   test/live/run.sh 26.3 suite packurl storage load backoff
 set -euo pipefail
 
@@ -97,7 +98,7 @@ for test in "${TESTS[@]}"; do
     backoff) node backoff.js "$NAME" "$PAPER" "$PORT" "$CONFLICT_JAR" > "$log" 2>&1 || status=1 ;;
     posse) # The real Posse: BMM_POSSE_JAR.
       if [ -f "${BMM_POSSE_JAR:-}" ]; then
-        node posse.js "$NAME" "$PAPER" "$PORT" "$BMM_POSSE_JAR" > "$log" 2>&1 || status=1
+        node posse.js "$NAME" "$PAPER" "$PORT" "$BMM_POSSE_JAR" ${BMM_POSSE_OLD_JAR:+"$BMM_POSSE_OLD_JAR"} > "$log" 2>&1 || status=1
       else echo "SKIP  posse  [set BMM_POSSE_JAR]" | tee "$log"; fi ;;
     *) echo "Unknown test: $test"; status=1; continue ;;
   esac

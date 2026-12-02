@@ -2,10 +2,13 @@
 // dots follow circles only, so two players in different circles never see each other's dots, even in a shared world.
 // Without Posse, sharing is off and there are no dots, never an unfiltered list, and a server without chat rules can
 // choose another audience, such as server or world. Dots are read from the map each bot is actually sent.
-// Usage: node posse.js <dir> <jar> <port> <posseJar>, <dir> and <jar> relative to the work folder.
-const { Server, Bot, Pack, gridOf, iconCell, check, section, summary, sleep, until } = require('./lib.js');
+// From Posse 0.11.4, disabling Posse while the server runs shuts the server down; that path is checked instead of the
+// dots, since nobody is left to be sent any. With an older Posse jar as well (0.11.0 to 0.11.2, no circles-only
+// check), it checks that nobody is a dot and the console asks for an update once, naming nobody.
+// Usage: node posse.js <dir> <jar> <port> <posseJar> [olderPosseJar], <dir> and <jar> relative to the work folder.
+const { Server, Bot, Pack, gridOf, iconCell, decodeFrame, check, skip, section, summary, sleep, until } = require('./lib.js');
 const fs = require('fs');
-const [dir, jar, portS, newJar] = process.argv.slice(2);
+const [dir, jar, portS, newJar, oldJar] = process.argv.slice(2);
 const port = +portS;
 const s = new Server(dir, jar, port);
 const installed = s.path('plugins', 'Posse.jar');
@@ -55,6 +58,24 @@ async function checkDots(name, bot, matches, step = 2) {
 const none = (d) => d.length === 0;
 const onlyTheEastOne = (d) => d.length === 1 && d[0].east > 1;
 const count = (n) => (d) => d.length === n;
+
+/** The most player dots in any map frame this bot was sent from frame number {@code from} on. */
+function mostDotsSince(bot, from) {
+  if (!bot.packBytes) return 0;
+  bot.pk = bot.pk || new Pack(bot.packBytes);
+  let most = 0;
+  for (const f of bot.frames.slice(from)) {
+    const d = f.title && decodeFrame(f.title, bot.pk);
+    if (d && !d.empty) most = Math.max(most, d.icons.filter((i) => i.icon === PLAYER_ICON).length);
+  }
+  return most;
+}
+
+/** Stops the server, or just forgets it if it already stopped by itself. */
+async function stopOrForget() {
+  if (s.proc && s.proc.exitCode !== null) { s.proc = null; await sleep(500); return; }
+  await s.stop();
+}
 
 async function reloadWith(edits) {
   s.setConfig(edits);
@@ -184,13 +205,30 @@ async function joinAll(names) {
     await checkDots('and none for the other circle', bots.Blair, none);
 
     badMark = s.mark();
-    await s.run('bmt disableplugin Posse', /BMT disableplugin Posse enabled=false/, 20000);
-    await checkDots('Posse disabled mid-run: no dots', bots.Tester, none);
-    check('and the log warns', OFF_WARNING.test(s.since(badMark)));
-    const told = await say(bots.Tester, '/hud show players', /Other players aren't shown on the map right now/);
-    check('and /hud show players says why there are none', !!told);
-    for (const b of Object.values(bots)) await b.cleanQuit();
-    await s.stop();
+    const framesAt = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.frames.length]));
+    s.cmd('bmt disableplugin Posse');
+    const SHUTS = /Posse was disabled while the server was running/;
+    await s.waitLog(new RegExp(`${SHUTS.source}|BMT disableplugin Posse enabled=false`), 20000, badMark);
+    if (SHUTS.test(s.since(badMark))) {
+      // Posse 0.11.4 and newer (D401): the server goes down and everyone is disconnected before dots could matter.
+      const exited = await Promise.race([s.exited.then(() => true), sleep(90000).then(() => false)]);
+      check('Posse disabled mid-run: the server shuts itself down', exited);
+      check("and every player is disconnected with Posse's message",
+        Object.values(bots).every((b) => b.ended !== null && /stopping for a moment/.test(b.kicked || '')),
+        JSON.stringify(Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.kicked || b.ended]))));
+      check('and nobody was sent a dot outside their circle on the way out',
+        mostDotsSince(bots.Tester, framesAt.Tester) <= 1 && mostDotsSince(bots.Blair, framesAt.Blair) === 0
+          && mostDotsSince(bots.Casey, framesAt.Casey) === 0);
+      skip('Posse disabled mid-run: no dots', 'this Posse stops the server instead; the 0.11.3 run and PlayerDotsTest cover it');
+      await stopOrForget();
+    } else {
+      await checkDots('Posse disabled mid-run: no dots', bots.Tester, none);
+      check('and the log warns', OFF_WARNING.test(s.since(badMark)));
+      const told = await say(bots.Tester, '/hud show players', /Other players aren't shown on the map right now/);
+      check('and /hud show players says why there are none', !!told);
+      for (const b of Object.values(bots)) await b.cleanQuit();
+      await s.stop();
+    }
 
     section('BlueMapMini without Posse, audience: posse: sharing is off, not unfiltered');
     fs.rmSync(installed, { force: true });
@@ -239,10 +277,38 @@ async function joinAll(names) {
     await checkDots('Control: with world, Tester is sent the dot', bots.Tester, count(1));
     for (const b of Object.values(bots)) await b.cleanQuit();
     await s.stop();
+
+    // A Posse from before the circles-only check. Tester and Alex share a circle, so a dot here would mean the
+    // missing check was taken for a yes, or chat's check was used instead.
+    section('An older Posse without the circles-only check, players.audience: posse: no dots');
+    if (!oldJar) {
+      skip('An older Posse means no dots', 'set BMM_POSSE_OLD_JAR to a Posse 0.11.0 to 0.11.2 jar');
+    } else {
+      fs.copyFileSync(oldJar, installed);
+      fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), DOTS_CONFIG);
+      s.setConfig({ 'players.audience': 'posse' });
+      await s.start(); await sleep(4000);
+      const oldVersion = (s.log.match(/Enabling Posse v(\S+)/) || [])[1];
+      check('The older Posse jar is running', !!oldVersion && !/^0\.11\.([3-9]|\d\d)|^0\.(1[2-9])|^[1-9]/.test(oldVersion), oldVersion);
+      bots = await joinAll(['Tester', 'Alex']);
+      await giveCircles();
+      await gather(bots);
+      await checkDots('Two players in the same circle are sent no dots', bots.Tester, none);
+      await checkDots('either way', bots.Alex, none);
+      const lacks = s.log.split('\n').filter((l) => /has no circles-only check\. Update Posse to 0\.11\.3 or newer/.test(l));
+      check('The console asks for a Posse update, once', lacks.length === 1, lacks.length);
+      check('and names nobody', lacks.every((l) => !/Tester|Alex/.test(l)));
+      const told = await say(bots.Tester, '/hud show players', /Other players aren't shown on the map right now/);
+      check('and /hud show players says why there are none', !!told);
+      await reloadWith({ 'players.audience': 'world' });
+      await checkDots('Control: with world, Tester is sent the dot', bots.Tester, count(1));
+      for (const b of Object.values(bots)) await b.cleanQuit();
+      await s.stop();
+    }
   } catch (e) {
     check('posse finished', false, e.stack?.slice(0, 400));
     for (const b of Object.values(bots)) try { await b.cleanQuit(); } catch {}
-    try { await s.stop(); } catch {}
+    try { await stopOrForget(); } catch {}
   }
   fs.rmSync(installed, { force: true });
   summary();
