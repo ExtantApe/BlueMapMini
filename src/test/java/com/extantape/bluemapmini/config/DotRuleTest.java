@@ -1,5 +1,6 @@
 package com.extantape.bluemapmini.config;
 
+import com.extantape.bluemapmini.PossePresence;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 
 import static com.extantape.bluemapmini.config.DotRule.Audience.POSSE;
 import static com.extantape.bluemapmini.config.DotRule.Audience.WORLD;
+import static com.extantape.bluemapmini.PossePresence.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** players.audience. Only a plain world, or no setting in a readable file, leaves dots unfiltered. */
@@ -166,6 +168,71 @@ class DotRuleTest {
             assertTrue(text.contains("\n  audience: world\n"), "the key is in the file, so an owner can find it");
             assertEquals(new DotRule(WORLD, null), DotRule.parse(text));
             assertEquals(POSSE, DotRule.parse(text.replace("\n  audience: world\n", "\n  audience: posse\n")).audience());
+        }
+    }
+
+    // ---- K998: with Posse installed, dots follow Posse whatever the file says ----
+
+    @Test
+    void theEffectiveModeTable() {
+        // file says, Posse installed, effective
+        Object[][] table = {
+                {WORLD, false, WORLD},
+                {POSSE, false, POSSE},
+                {WORLD, true, POSSE},
+                {POSSE, true, POSSE},
+        };
+        for (Object[] row : table) {
+            assertEquals(row[2], DotRule.effective((DotRule.Audience) row[0], (boolean) row[1]),
+                    row[0] + " with Posse installed " + row[1]);
+        }
+    }
+
+    @Test
+    void aMissingOrBadSettingWithPosseInstalledIsPosse() {
+        for (String text : new String[] {"", "players:\n  radius: 64\n", "players:\n  audience: everyone\n",
+                "players:\n  audience: world\n"}) {
+            assertEquals(POSSE, DotRule.effective(DotRule.parse(text).audience(), true), text);
+        }
+    }
+
+    @Test
+    void theStartupLineNamesTheModeAndWhy() {
+        assertEquals("Player dots: everyone nearby in the same world (Posse isn't installed, and players.audience is"
+                + " world or not set).", DotRule.startupLine(WORLD, ABSENT, null));
+        assertEquals("Player dots: only players who share a Posse circle (Posse is installed, so dots follow Posse"
+                + " whatever players.audience says).", DotRule.startupLine(WORLD, ENABLED, true));
+        assertEquals("Player dots: only players who share a Posse circle (Posse is installed and players.audience"
+                + " follows Posse). Posse has no circles set up, or is paused, so nobody gets a dot. Players with posse.bypass"
+                + " still see whoever Posse allows.",
+                DotRule.startupLine(POSSE, ENABLED, false));
+        assertTrue(DotRule.startupLine(POSSE, ABSENT, null).contains("Posse isn't installed, so nobody gets a dot"));
+    }
+
+    @Test
+    void theStartupLineSaysWhatIsWrongWithPosse() {
+        // K998 review: a Posse jar that didn't load still means posse mode, and the line says why nobody gets a dot.
+        String failed = DotRule.startupLine(WORLD, NOT_LOADED, null);
+        assertTrue(failed.startsWith("Player dots: only players who share a Posse circle"), failed);
+        assertTrue(failed.endsWith(" Posse didn't load, so nobody gets a dot until it does."), failed);
+        assertTrue(DotRule.startupLine(POSSE, NOT_ENABLED, null)
+                .endsWith(" Posse isn't running yet, so nobody gets a dot until it starts."));
+        assertTrue(DotRule.startupLine(POSSE, ENABLED, null)
+                .endsWith(" Posse isn't answering, or is older than 0.12.0, so nobody gets a dot."));
+    }
+
+    @Test
+    void theStartupLineNamesNoPlayer() {
+        for (DotRule.Audience file : DotRule.Audience.values()) {
+            for (PossePresence.Status posse : PossePresence.Status.values()) {
+                for (Boolean setUp : new Boolean[] {true, false, null}) {
+                    String line = DotRule.startupLine(file, posse, setUp);
+                    assertFalse(line.isBlank());
+                    assertFalse(line.contains("\n"), "one line");
+                    // Built only from fixed wording: nothing in it can be a player's name or a UUID.
+                    assertFalse(line.matches(".*[0-9a-f]{8}-[0-9a-f]{4}.*"), line);
+                }
+            }
         }
     }
 }

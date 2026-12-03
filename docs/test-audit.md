@@ -2,6 +2,39 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-12-03: Trust-and-safety review fixes for 0.6.0 (K998)
+
+Kids' safety and fail-closed checks, so always covered. Unit tests passed (173, 16 new). `test/live/posse.js` passed 96/96 (one skipped by design) on throwaway Paper 26.1.2, 26.2 and 26.3 with Posse 0.12.0 from its branch and the released 0.11.4.
+
+| Promise | Covered by |
+| --- | --- |
+| A Posse jar that fails to load counts as installed, so dots and shares stay off | `PossePresenceTest.aPosseJarThatDidNotLoadCountsAsInstalled`, `aJarIsKnownByItsPluginNameWhateverItsFileIsCalled`, `aBrokenJarNamedPosseCounts`, `aJarWithABrokenPluginFileNamedPosseCounts`, `anUnreadablePluginsFolderCountsAsInstalled`, `aLookupThatFailsCountsAsInstalled`; live: a made-up Posse jar whose main class is missing, with `world` and `server`, gives no dots, refuses a share and Tab offers nobody |
+| No Posse jar at all still means no Posse | `PossePresenceTest.noPosseJarAtAllIsNoPosse`, `aReadableJarForAnotherPluginDoesNotCount`, `aMissingFolderIsNoPosse`; live controls without Posse (`world` shows the dot, `server` shares) |
+| The console line names the cause and no player | `PossePresenceTest.theConsoleLineNamesTheCauseAndNoPlayer`; `DotRuleTest.theStartupLineSaysWhatIsWrongWithPosse`, `theStartupLineNamesNoPlayer`; live: the jar is named, the startup line says Posse didn't load, and no Posse, dots or sharing line names a bot |
+| With Posse installed, the dialog and Tab list only players Posse allows, in every mode | `PosseShareTest.withPosseInstalledOtherModesOfferOnlyWhoPosseAllows`, `withPosseInstalledButNotAnsweringNobodyIsOffered` |
+| With Posse installed, a share event listener can only narrow, in every mode | `PosseShareTest.withPosseInstalledAListenerCanOnlyNarrowInEveryMode`, with the existing `inPosseModesAPlayerAddedByAListenerIsDropped` for what narrowing does |
+
+Gaps skipped: the Tab and dialog filter in non-Posse modes and the narrowing in every mode are unit tested only. The live no-circles section already refuses shares in those modes before any name is offered, and a live test would need a second rules plugin. A Posse that loads but fails in `onEnable` stops the server from 0.11.4 on, which the existing live check covers.
+
+## 2026-12-02: No circles means no dots or shares, and Posse decides when installed (0.6.0, K998)
+
+Kids' safety and fail-closed checks, so always covered. Unit tests passed (157, 21 new). `test/live/posse.js` passed 88/88 on throwaway Paper 26.1.2, 26.2 and 26.3 (one skipped by design), with Posse 0.12.0 from its branch and the released 0.11.4 as the older Posse. The first run caught a test mistake: the share warning is logged once a minute, so it's now checked once across the three modes.
+
+| Promise | Covered by |
+| --- | --- |
+| With Posse installed, dots follow Posse whatever `players.audience` says (missing, `world`, bad value) | `DotRuleTest.theEffectiveModeTable`, `aMissingOrBadSettingWithPosseInstalledIsPosse`; `PlayerDotsTest.worldWithPosseInstalledFollowsPosse`, `ifWhetherPosseIsInstalledCantBeToldItCountsAsInstalled`; live: `world` with Posse installed keeps one dot for Tester and none for the others |
+| `world` without Posse still shows everyone | `PlayerDotsTest.worldWithoutPosseLeavesTheListAloneAndNeverAsksPosse`; live control without Posse |
+| One startup line names the mode and why, and names no player | `DotRuleTest.theStartupLineNamesTheModeAndWhy`, `theStartupLineNamesNoPlayer`; live: the line after reload with `world`, and with no circles, checked for every bot name |
+| No circles means no dots | `PlayerDotsTest.withNoCirclesNobodyGetsADotEvenThoughTheCirclesCheckWouldSayYes`; `HudDotsTest.noCirclesSendsNoPositions`; live: Posse reloaded with `circles: []`, three bots sent no dots |
+| `posse.bypass` still sees with no circles, and isn't shown to others | `PlayerDotsTest.withNoCirclesAViewerWithBypassStillSeesWhomPosseAllows`; live: Casey with bypass sees three, Tester sees none |
+| A paused, missing, failing or older Posse means no dots, bypass included for paused and older | `PlayerDotsTest.aPausedPosseShowsNobodyEvenToBypass`, `aFailingCirclesQuestionMeansNoDots`, `anOldPosseHidesEvenFromBypass`, `aPosseOlderThan012MeansNoDotsAndAsksForAnUpdateOnceWithNoNames`; `PosseLinkTest.aPosseWithoutEitherCheckIsTooOld`; live: paused Posse and the released Posse 0.11.4 |
+| Only a plain true from Posse is a yes, and a failed call throws | `PosseLinkTest.anAnswerThatIsNotAPlainYesIsANo`, `aCheckThatThrowsInsidePosseThrowsHereAndIsNeverAYes`; `PosseShareTest.anAnswerThatIsNotAPlainYesIsANo` |
+| No circles means no shares, in every mode but `off` when Posse is installed, naming nobody, with a console line | `PosseShareTest.withPosseInstalledAndNoCirclesEveryModeRefusesNamingNobody`, `posseModesRefuseWithNoCirclesEvenIfPosseLooksUninstalled`, `aFailingCirclesCheckRefusesAndIsNeverAYes`; live: refused in `posse`, `world` and `server`, nobody receives it, the log says why |
+| An older or silent Posse turns sharing off in every mode | `PosseShareTest.withPosseInstalledButNotAnsweringOrTooOldEveryModeRefuses`, `aPosseWithoutTheCirclesQuestionIsMarkedTooOld`; live: share refused with Posse 0.11.4 |
+| Players are told why there are no dots, naming nobody | live: `/hud show players` with no circles |
+
+Gaps skipped: the `posse-world-group` and `world-group` share modes are covered by unit tests only, since they take the same refusal path as the three modes the live test sends in. A Posse jar that failed to load wasn't counted as installed here; the 2026-12-03 entry changes that.
+
 ## 2026-12-02: Shares in the Posse modes fail closed (0.5.4, K997)
 
 Kids' safety, so always covered. Unit tests passed (136, 22 new in `PosseShareTest`). `test/live/posse.js` passed 68/68 with one check skipped by design (as on the K908 entry), and the live `share` group passed 31/31, on throwaway Paper 26.1.2, 26.2 and 26.3, with the real Posse 0.11.4 release jar and the 0.11.2 jar for the older-Posse check. The rest of the live suite wasn't rerun, because nothing it covers changed.

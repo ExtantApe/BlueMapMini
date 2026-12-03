@@ -40,8 +40,15 @@ public final class ShareService {
 
     static final String OFF_FOR_NOW = "Sharing coordinates is off on this server for now. An admin has been told why.";
     static final String NOT_HERE = "You can't share your coordinates where you are right now.";
-    static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: share.audience follows Posse, and Posse's "
-            + "reach check couldn't be used. Check that Posse is running and up to date.";
+    /** Said whatever share.audience is, since shares follow Posse whenever it's installed (K998). */
+    static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: Posse's reach check couldn't be used. "
+            + "Check that Posse is running and up to date.";
+    /** Shown when Posse has no circles set up. Names nobody (K998). */
+    static final String NO_CIRCLES = "Sharing coordinates is off on this server until player circles are set up.";
+    static final String NO_CIRCLES_LOG = "Coordinate sharing is off: Posse is installed and has no circles set up, so "
+            + "nobody may share. Set up circles in Posse to turn sharing on.";
+    static final String OLD_POSSE = "Coordinate sharing is off: this Posse can't say whether circles are set up. "
+            + "Update Posse to 0.12.0 or newer.";
     static final long WARN_EVERY_MILLIS = 60_000;
 
     private final BlueMapMiniPlugin plugin;
@@ -84,14 +91,15 @@ public final class ShareService {
     }
 
     /**
-     * Who the sender may be offered, by name, in name order. In Posse's modes a player is offered only if they are on
-     * the sender's player list and Posse says the sender may reach them; with no Posse to ask, nobody is. Throws if a
-     * Posse call fails, so a broken Posse can never leave a player in.
+     * Who the sender may be offered, by name, in name order, for a share, the share dialog and tab completion. In
+     * Posse's modes, and in every mode while Posse is installed, a player is offered only if they are on the sender's
+     * player list and Posse says the sender may reach them, so a name Posse hides is never listed (K998 review). With
+     * no Posse to ask, nobody is. Throws if a Posse call fails, so a broken Posse can never leave a player in.
      */
     static List<Player> pick(Player sender, Collection<? extends Player> online, HudConfig.ShareAudience audience,
-                             Predicate<Player> receives, PosseShareLink.Reach posse) {
-        boolean byPosse = followsPosse(audience);
-        if (byPosse && posse == null) return List.of();
+                             boolean posseInstalled, Predicate<Player> receives, PosseShareLink.Reach posse) {
+        boolean byPosse = narrowOnly(audience, posseInstalled);
+        if (byPosse && (posse == null || posse == PosseShareLink.TOO_OLD)) return List.of();
         String here = sender.getWorld().getName();
         List<Player> result = new ArrayList<>();
         for (Player other : online) {
@@ -109,23 +117,35 @@ public final class ShareService {
 
     /**
      * Why the sender can't share for a reason that has nothing to do with anyone else, or null. Covers everything but
-     * the cooldown. {@code olderPosse} is {@link #posseGuard}'s answer. {@code log} is told what the admin should know.
+     * the cooldown. {@code olderPosse} is {@link #posseGuard}'s answer. {@code posseInstalled} is whether a plugin
+     * called Posse is installed, in any state: then Posse must be answering and have circles set up, whatever
+     * share.audience says (K998, owner 2026-12-02: shares refuse when no circles are set up). {@code log} is told what
+     * the admin should know.
      */
     static String refusal(HudConfig.ShareAudience audience, boolean maySend, String olderPosse,
-                          PosseShareLink.Reach posse, Player sender, Consumer<String> log) {
+                          boolean posseInstalled, PosseShareLink.Reach posse, Player sender, Consumer<String> log) {
         if (audience == HudConfig.ShareAudience.OFF) return "Sharing coordinates is turned off on this server.";
         if (!maySend) return "You can't share your coordinates here.";
         if (olderPosse != null) {
             log.accept(olderPosse);
             return OFF_FOR_NOW;
         }
-        if (!followsPosse(audience)) return null;
+        if (!followsPosse(audience) && !posseInstalled) return null;
         if (posse == null) {
             log.accept(POSSE_UNAVAILABLE);
             return OFF_FOR_NOW;
         }
+        if (posse == PosseShareLink.TOO_OLD) {
+            log.accept(OLD_POSSE);
+            return OFF_FOR_NOW;
+        }
         try {
-            return posse.maySpeak(sender) ? null : NOT_HERE;
+            if (!posse.maySpeak(sender)) return NOT_HERE;
+            if (!posse.circlesSetUp()) {
+                log.accept(NO_CIRCLES_LOG);
+                return NO_CIRCLES;
+            }
+            return null;
         } catch (RuntimeException e) {
             log.accept(POSSE_UNAVAILABLE);
             return OFF_FOR_NOW;
@@ -145,18 +165,32 @@ public final class ShareService {
      */
     public Offer offer(Player sender) {
         HudConfig.ShareAudience audience = config().audience();
-        PosseShareLink.Reach posse = followsPosse(audience)
+        boolean posseInstalled = posseInstalled();
+        PosseShareLink.Reach posse = followsPosse(audience) || posseInstalled
                 ? PosseShareLink.find(plugin.getServer().getPluginManager(), plugin.getServer().getServicesManager())
                 : null;
-        String why = refusal(audience, com.extantape.bluemapmini.Perms.has(sender, SEND), olderPosse(audience), posse, sender, this::warn);
+        String why = refusal(audience, com.extantape.bluemapmini.Perms.has(sender, SEND), olderPosse(audience),
+                posseInstalled, posse, sender, this::warn);
         if (why != null) return Offer.refused(why);
         String wait = cooldown(sender);
         if (wait != null) return Offer.refused(wait);
         try {
-            return new Offer(null, pick(sender, Bukkit.getOnlinePlayers(), audience, this::receives, posse));
+            return new Offer(null, pick(sender, Bukkit.getOnlinePlayers(), audience, posseInstalled, this::receives, posse));
         } catch (RuntimeException e) {
             warn(POSSE_UNAVAILABLE);
             return Offer.refused(OFF_FOR_NOW);
+        }
+    }
+
+    /**
+     * Whether Posse is installed, in any state, a jar that failed to load included (K998 review). If that can't be
+     * worked out, it counts as installed.
+     */
+    private boolean posseInstalled() {
+        try {
+            return plugin.posse().installed();
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 
@@ -273,7 +307,7 @@ public final class ShareService {
         List<Player> offeredToEvent = new ArrayList<>(recipients);
         CoordinateShareEvent event = new CoordinateShareEvent(sender, world, x, y, z, recipients);
         List<Player> received = afterEvent(sender, offeredToEvent, event, Bukkit.getPluginManager()::callEvent,
-                followsPosse(config().audience()),
+                narrowOnly(config().audience(), posseInstalled()),
                 e -> plugin.getLogger().log(Level.WARNING, "A share was stopped because the share event failed", e));
         if (received == null) {
             sender.sendMessage(Component.text("Your coordinates weren't sent.", NamedTextColor.YELLOW));
@@ -327,6 +361,14 @@ public final class ShareService {
             if (player.isOnline()) received.add(player);
         }
         return received;
+    }
+
+    /**
+     * Whether Posse has the last word on who receives a share: in Posse's modes, and in every mode while Posse is
+     * installed. Then a share event listener can only remove recipients, never add one Posse didn't approve.
+     */
+    static boolean narrowOnly(HudConfig.ShareAudience audience, boolean posseInstalled) {
+        return followsPosse(audience) || posseInstalled;
     }
 
     /** Where the coordinates are, by dimension, so world names that might mean something private aren't shown. */

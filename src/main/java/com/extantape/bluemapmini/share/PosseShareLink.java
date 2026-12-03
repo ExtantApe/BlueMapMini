@@ -28,11 +28,38 @@ public final class PosseShareLink {
 
         /** Whether what {@code from} sends may reach {@code to}. */
         boolean mayReach(Player from, Player to);
+
+        /** Whether Posse is running with at least one circle. No circles means no share (K998). */
+        boolean circlesSetUp();
     }
+
+    /** Stands for an installed Posse older than 0.12.0, which can't say whether circles are set up. Says no to all. */
+    public static final Reach TOO_OLD = new Reach() {
+        @Override
+        public boolean maySpeak(Player sender) {
+            return false;
+        }
+
+        @Override
+        public boolean mayReach(Player from, Player to) {
+            return false;
+        }
+
+        @Override
+        public boolean circlesSetUp() {
+            return false;
+        }
+
+        @Override
+        public String toString() {
+            return "a Posse older than 0.12.0";
+        }
+    };
 
     /**
      * Posse's checks as they are right now, or null if they can't be used: Posse missing, disabled, older than 0.11.0
-     * or with an unreadable version, not offering the service itself, or lacking either method. Null means no share.
+     * or with an unreadable version, not offering the service itself, or lacking a chat check. {@link #TOO_OLD} if it
+     * has the chat checks but can't say whether circles are set up (before 0.12.0). Either means no share.
      */
     public static Reach find(PluginManager plugins, ServicesManager services) {
         return find(plugins, services, SERVICE);
@@ -48,6 +75,12 @@ public final class PosseShareLink {
             Class<?> type = Class.forName(serviceName, false, posse.getClass().getClassLoader());
             Method maySpeak = type.getMethod("maySpeak", Player.class);
             Method mayReach = type.getMethod("mayReach", Player.class, Player.class);
+            Method circlesSetUp;
+            try {
+                circlesSetUp = type.getMethod("circlesSetUp");
+            } catch (NoSuchMethodException e) {
+                return TOO_OLD;
+            }
             RegisteredServiceProvider<?> registration = services.getRegistration(type);
             if (registration == null || registration.getPlugin() != posse) return null;
             Object service = registration.getProvider();
@@ -61,6 +94,11 @@ public final class PosseShareLink {
                 @Override
                 public boolean mayReach(Player from, Player to) {
                     return yes(mayReach, service, from, to);
+                }
+
+                @Override
+                public boolean circlesSetUp() {
+                    return yes(circlesSetUp, service);
                 }
             };
         } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {

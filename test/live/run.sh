@@ -4,7 +4,7 @@
 #
 # Usage: test/live/run.sh <paper version> [test...]
 #   tests: suite (default), suite:<group,group>, packurl, storage, load, backoff, posse (needs BMM_POSSE_JAR;
-#          BMM_POSSE_OLD_JAR, a Posse 0.11.0 to 0.11.2 jar, adds the older-Posse check)
+#          BMM_POSSE_OLD_JAR, a Posse 0.11.x jar, adds the older-Posse check)
 #   e.g.   test/live/run.sh 26.3 suite packurl storage load backoff
 set -euo pipefail
 
