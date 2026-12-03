@@ -15,7 +15,8 @@ const installed = s.path('plugins', 'Posse.jar');
 
 // Made-up circles. For shares the overworld is circle-only, so only circles decide who receives one. For dots it
 // isn't: chat then reaches everyone in the world, and the dots must still follow the circles.
-const SHARE_CONFIG = 'circles: [red, blue]\ncircle-only-worlds: [world]\n';
+// presence: reach takes players off each other's player list unless chat reaches between them, as a kids' server would.
+const SHARE_CONFIG = 'circles: [red, blue]\ncircle-only-worlds: [world]\npresence: reach\n';
 const DOTS_CONFIG = 'circles: [red, blue]\n';
 const MEMBERS = [['Tester', 'red'], ['Alex', 'red'], ['Blair', 'blue']]; // Casey is in no circle.
 
@@ -59,14 +60,21 @@ const none = (d) => d.length === 0;
 const onlyTheEastOne = (d) => d.length === 1 && d[0].east > 1;
 const count = (n) => (d) => d.length === n;
 
-/** The most player dots in any map frame this bot was sent from frame number {@code from} on. */
+/**
+ * The most player dots in the map this bot had at frame number {@code from} (its last readable frame before then) and
+ * in every map frame after. Null if the bot has no pack or no readable frame in that span, so a missing map can't
+ * pass for a map with no dots.
+ */
 function mostDotsSince(bot, from) {
-  if (!bot.packBytes) return 0;
+  if (!bot.packBytes) return null;
   bot.pk = bot.pk || new Pack(bot.packBytes);
-  let most = 0;
-  for (const f of bot.frames.slice(from)) {
-    const d = f.title && decodeFrame(f.title, bot.pk);
-    if (d && !d.empty) most = Math.max(most, d.icons.filter((i) => i.icon === PLAYER_ICON).length);
+  const read = (f) => { const d = f.title && decodeFrame(f.title, bot.pk); return d && !d.empty ? d : null; };
+  let start = from;
+  for (let i = Math.min(from, bot.frames.length) - 1; i >= 0; i--) if (read(bot.frames[i])) { start = i; break; }
+  let most = null;
+  for (const f of bot.frames.slice(start)) {
+    const d = read(f);
+    if (d) most = Math.max(most ?? 0, d.icons.filter((i) => i.icon === PLAYER_ICON).length);
   }
   return most;
 }
@@ -109,7 +117,7 @@ async function joinAll(names) {
     fs.copyFileSync(newJar, installed);
     fs.mkdirSync(s.path('plugins', 'Posse'), { recursive: true });
     fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), SHARE_CONFIG);
-    s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse' });
+    s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse', 'share.cooldown-seconds': 0 });
     await s.start(); await sleep(4000);
     check('The log says dots follow Posse, with no warning', /Player dots: only players Posse's circles allow\./.test(s.log) && !OFF_WARNING.test(s.log));
     const posseVersion = (s.log.match(/Enabling Posse v(\S+)/) || [])[1];
@@ -126,6 +134,54 @@ async function joinAll(names) {
     const lonely = await say(bots.Casey, '/hud share everyone', /Sent your coordinates|weren't sent|can receive|can't/);
     await sleep(600);
     check('Someone with no circle in a circle-only world sends nothing', !Object.entries(bots).some(([n, b]) => n !== 'Casey' && heard(b, marks[n])), lonely);
+
+    section('Shares name and count nobody Posse keeps off the sender\'s player list (K997)');
+    await sleep(2500); // Posse lists and unlists every two seconds.
+    const dialogs = [];
+    bots.Tester.bot._client.on('show_dialog', (p) => dialogs.push(p));
+    bots.Tester.say('/hud share');
+    await until(() => dialogs.length > 0, 5000);
+    let dump = JSON.stringify(dialogs[0] || null);
+    check('The share dialog lists the circle-mate', dialogs.length === 1 && /Alex/.test(dump), dump.slice(0, 300));
+    check('and nobody outside the circle', !/Blair|Casey/.test(dump));
+    check('and its Everyone button counts only who it may reach', /Send to everyone here \(1\)/.test(dump) && (dump.match(/minecraft:boolean/g) || []).length === 1);
+    let tab = await bots.Tester.suggest('/hud share ');
+    check('Tab offers the circle-mate and nobody else', Array.isArray(tab) && tab.includes('Alex') && !tab.some((n) => /Blair|Casey/.test(n)), JSON.stringify(tab));
+    tab = await bots.Tester.suggest('/hud share Bl');
+    check('even with the name half typed', Array.isArray(tab) && tab.length === 0, JSON.stringify(tab));
+    marks = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
+    const hiddenAnswer = await say(bots.Tester, '/hud share Blair', /^Not sent|^Sent your/);
+    const offlineAnswer = await say(bots.Tester, '/hud share Zed', /^Not sent|^Sent your/);
+    check('Naming someone Posse hides gets the answer a name nobody online has gets', !!hiddenAnswer && offlineAnswer === hiddenAnswer.replace('Blair', 'Zed'), `${hiddenAnswer} | ${offlineAnswer}`);
+    check('and they hear nothing', !heard(bots.Blair, marks.Blair));
+
+    // A player chat could reach who is still off the sender's list. Posse always lists such a player itself, so the
+    // test helper unlists them every tick. Being on the list must count as much as Posse's answer.
+    await s.run('bmt unlist Tester Alex on', /BMT unlist on listed=false/, 5000);
+    dialogs.length = 0;
+    marks = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
+    const nobody = await say(bots.Tester, '/hud share', /nobody you can share|^Sent your/);
+    await sleep(500);
+    check('Unlisted: no dialog, and the sender is told there is nobody', dialogs.length === 0 && !!nobody, nobody);
+    tab = await bots.Tester.suggest('/hud share ');
+    check('Unlisted: Tab offers nobody', Array.isArray(tab) && tab.length === 0, JSON.stringify(tab));
+    const unlistedAnswer = await say(bots.Tester, '/hud share Alex', /^Not sent|^Sent your/);
+    check('Unlisted: naming them gets the offline answer', !!unlistedAnswer && offlineAnswer === unlistedAnswer.replace('Alex', 'Zed'), unlistedAnswer);
+    await say(bots.Tester, '/hud share everyone', /nobody you can share|^Sent your/);
+    await sleep(600);
+    check('Unlisted: Everyone sends them nothing', !heard(bots.Alex, marks.Alex));
+    await s.run('bmt unlist Tester Alex off', /BMT unlist off/, 5000);
+    await sleep(300);
+    const back = await say(bots.Tester, '/hud share Alex', /^Not sent|^Sent your/);
+    await sleep(600);
+    check('Control: listed again, the circle-mate gets it', /^Sent your coordinates .* Alex\./.test(back || '') && heard(bots.Alex, marks.Alex), back);
+
+    // A sender Posse won't let speak is refused before any name is looked at.
+    const refusedReal = await say(bots.Casey, '/hud share Alex', /can't share|^Not sent|^Sent your/);
+    const refusedFake = await say(bots.Casey, '/hud share Zed', /can't share|^Not sent|^Sent your/);
+    check('A sender who may not speak gets one refusal, the same for any name', /can't share your coordinates where you are/.test(refusedReal || '') && refusedReal === refusedFake, `${refusedReal} | ${refusedFake}`);
+    tab = await bots.Casey.suggest('/hud share ');
+    check('and Tab offers them nobody', Array.isArray(tab) && tab.length === 0, JSON.stringify(tab));
 
     for (const b of Object.values(bots)) await b.cleanQuit();
     await s.stop();
@@ -216,9 +272,10 @@ async function joinAll(names) {
       check("and every player is disconnected with Posse's message",
         Object.values(bots).every((b) => b.ended !== null && /stopping for a moment/.test(b.kicked || '')),
         JSON.stringify(Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.kicked || b.ended]))));
-      check('and nobody was sent a dot outside their circle on the way out',
-        mostDotsSince(bots.Tester, framesAt.Tester) <= 1 && mostDotsSince(bots.Blair, framesAt.Blair) === 0
-          && mostDotsSince(bots.Casey, framesAt.Casey) === 0);
+      const most = Object.fromEntries(Object.keys(bots).map((n) => [n, mostDotsSince(bots[n], framesAt[n])]));
+      check('and nobody was sent a dot outside their circle on the way out (every bot had a map to read)',
+        most.Tester !== null && most.Tester <= 1 && most.Alex !== null && most.Alex <= 1 && most.Blair === 0 && most.Casey === 0,
+        JSON.stringify(most));
       skip('Posse disabled mid-run: no dots', 'this Posse stops the server instead; the 0.11.3 run and PlayerDotsTest cover it');
       await stopOrForget();
     } else {
@@ -241,6 +298,8 @@ async function joinAll(names) {
     check('The sender is told sharing is off', /Sharing coordinates is off on this server for now/.test(off || ''), off);
     check('and nobody receives anything', !heard(bots.Alex, m));
     check("The log says Posse isn't installed", /share\.audience follows Posse's player groups, and Posse isn't running/.test(s.since(mark)));
+    const noPosseTab = await bots.Tester.suggest('/hud share ');
+    check('and Tab offers nobody, though Alex is online', Array.isArray(noPosseTab) && noPosseTab.length === 0, JSON.stringify(noPosseTab));
 
     section('BlueMapMini without Posse, players.audience: posse: no dots, not unfiltered');
     await gather(bots);

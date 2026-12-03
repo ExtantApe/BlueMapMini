@@ -104,6 +104,8 @@ A `config.yml` from before 0.5.3 doesn't have the key and stays `world`. To turn
 
 This setting covers BlueMapMini's in-game map only. BlueMap's web map has its own player settings.
 
+**POI markers aren't filtered by it.** Markers other plugins add to BlueMap, such as homes, claims or shops, show on every player's map whatever `players.audience` says. If a marker set gives away where someone is, add its ID to `markers.exclude`, or list only the sets you want in `markers.include`.
+
 ## Sharing coordinates
 
 `/hud share` sends your current coordinates to people you choose, as a chat message with the coordinates and the dimension, such as `Alex shared where they are: 120 64 -35 in the Overworld`. Clicking the numbers copies them. Nothing is shared unless a player asks, and there's no teleport link.
@@ -115,11 +117,13 @@ This setting covers BlueMapMini's in-game map only. BlueMap's web map has its ow
   - `world-group`: players in the same world, counting its `_nether` and `_the_end` as the same world.
   - `server`: anyone online.
 
+  In the two Posse modes BlueMapMini asks Posse itself, before anything else runs: the sender must be allowed to chat where they are, and each receiver must be someone Posse lets their chat reach and who is on the sender's player list. If Posse is missing, disabled, too old or its check fails, nobody gets the share, the sender is told sharing is off for now, and the console says why. The dialog, Tab and `/hud share <name>` offer only those players, and the dialog's "Send to everyone here" counts only them.
+
   In every mode a receiver must be able to see the sender, have `bluemapmini.share.receive`, and not have turned shares off with `/hud hide shares`. An unknown value counts as `off`. A Posse older than 0.11.0 turns sharing off in every mode. A config with no `share.audience` is `off`; the older `enabled`, `candidates` and `require-*` keys aren't read.
-- **Feedback:** the sender is told exactly who got their coordinates, and who couldn't.
+- **Feedback:** the sender is told who got their coordinates. A name that didn't get them gets one answer, `Not sent to Sam: they're offline or can't get your coordinates right now.`, whether Sam is offline, hidden, outside the sender's groups or has shares turned off, so the answer never tells anyone who is online. Names come back as they were typed.
 - **Limits:** a player waits `share.cooldown-seconds` (30 by default) between shares, and each share is logged to the console.
 
-**Your server's own rules.** BlueMapMini fires `com.extantape.bluemapmini.api.CoordinateShareEvent` on the main thread before each share. It carries the sender, the world, the block coordinates and a mutable set of recipients. A plugin can remove recipients, for example to match who may chat with whom, or cancel the share. In the `posse` and `server` modes, recipients start as everyone online, so such a plugin can follow rules that reach across worlds. To build against it, depend on BlueMapMini as a server dependency with `join-classpath: true` in your `paper-plugin.yml`.
+**Your server's own rules.** BlueMapMini fires `com.extantape.bluemapmini.api.CoordinateShareEvent` on the main thread before each share. It carries the sender, the world, the block coordinates and a mutable set of recipients. A plugin can remove recipients, for example to match who may chat with whom, or cancel the share. In the `server` mode, recipients start as everyone online, so such a plugin can follow rules that reach across worlds. In the Posse modes they start as only the players Posse already allowed, and the event can only take players away: anyone a listener adds is dropped. If the event can't be fired, nothing is sent. To build against it, depend on BlueMapMini as a server dependency with `join-classpath: true` in your `paper-plugin.yml`.
 
 ## Resource packs
 
@@ -168,7 +172,7 @@ Real terrain has more color variation than the test map, so expect larger update
 
 The plugin has also been tested on live Paper 26.1.2, 26.2 and 26.3 servers with BlueMap 5.29. A protocol bot played the client. It speaks the 1.21.11 protocol and joined through ViaBackwards, so the packets were translated rather than sent by a real 26.x client. Every frame it received was decoded and compared cell by cell with BlueMap's tile files on disk.
 
-The live tests are in [`test/live`](test/live/README.md), with what they cover and what's simulated. `test/live/run.sh` builds a throwaway server, runs them and deletes it. The lists below come from earlier releases. They don't include `players.audience`, which has unit tests only so far.
+The live tests are in [`test/live`](test/live/README.md), with what they cover and what's simulated. `test/live/run.sh` builds a throwaway server, runs them and deletes it. The lists below come from earlier releases. `players.audience` and the Posse share checks are covered by the live `posse` test and [docs/test-audit.md](docs/test-audit.md).
 
 **Passed on all three servers:**
 
@@ -176,7 +180,7 @@ The live tests are in [`test/live`](test/live/README.md), with what they cover a
 - **Icons and text:** the X, Y, Z and facing readout, heading arrows at all 8 compass points, player dots, POI markers and labels (including accents, CJK and very long labels), edge arrows, the death point and coordinates.
 - **Clock:** the right time and picture at noon, dusk, midnight and sunrise, nothing new sent inside a step, the line never moving as the time changes, `/hud hide clock`, no clock in the Nether, and the minimap and fullscreen map.
 - **Themes:** every theme's clock, plate and colors, the same size line in each, `/hud theme` listing and switching, saved choices, the server's default, unknown names, and a server's own theme loading, failing to parse, or warned as hard to read.
-- **Sharing:** one person, everyone in the world group (the Nether included, another world not), players who turned shares off, the send and receive permissions, players hidden from the sender, a rules plugin removing a recipient or canceling the share, `all-online` with and without a filter, the cooldown, `share.enabled: false`, and the dialog's contents.
+- **Sharing:** one person, everyone in the world group (the Nether included, another world not), players who turned shares off, the send and receive permissions, players hidden from the sender, a rules plugin removing a recipient or canceling the share, `server` reaching another world, the cooldown, `share.audience: off`, the same answer for an offline name and a hidden one, and the dialog's contents.
 - **One boss bar:** the map and coordinates share a single bar. A second never appeared through every `/hud` option, fullscreen, sneak + F, reloads, pack re-sends, auto-hide and a full `/reload`.
 - **Hiding:** vanish, `hidePlayer`, spectators, invisibility, players hidden in BlueMap, the radius, other dimensions, permissions, other boss bars, the Wither, the Ender Dragon and every `auto-hide` setting.
 - **Updates:** nothing is sent while idle apart from each clock step, and at most 4 updates a second otherwise.

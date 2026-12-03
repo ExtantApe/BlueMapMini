@@ -40,6 +40,11 @@ class PosseLinkTest {
             }
 
             @Override
+            public boolean maySpeak(Player player) {
+                return true;
+            }
+
+            @Override
             public boolean inSharedCircle(Player viewer, Player to) {
                 return answer.test(viewer, to);
             }

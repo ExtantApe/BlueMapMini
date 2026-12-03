@@ -172,15 +172,15 @@ const GROUPS = {
     check('Not someone in another world', !got(m).includes('Drew'));
 
     m = marks();
-    const none = await chat(t, '/hud share Drew', /can receive|Sent/);
-    check('Naming someone in another world sends nothing', /Nobody you picked can receive/.test(none || '') && got(m).length === 0, none);
+    const none = await chat(t, '/hud share Drew', /Not sent|Sent/);
+    check('Naming someone in another world sends nothing', /Not sent to Drew: they're offline or can't get your coordinates right now\./.test(none || '') && got(m).length === 0, none);
 
     await chat(alex, '/hud hide shares', /won't receive/);
     m = marks();
     sent = await chat(t, '/hud share everyone', /Sent your coordinates/); await sleep(500);
     check('A player who turned shares off doesn\'t get them', JSON.stringify(got(m)) === '["Blair","Casey"]', got(m).join(','));
-    const off = await chat(t, '/hud share Alex', /can receive|Sent/);
-    check('Naming them says it can\'t reach them', /Nobody you picked/.test(off || ''), off);
+    const off = await chat(t, '/hud share Alex', /Not sent|Sent/);
+    check('Naming them says it can\'t reach them', /^Not sent to Alex: they're offline or can't get/.test(off || ''), off);
     await chat(alex, '/hud show shares', /You'll receive/);
 
     s.cmd('bmt perm Blair bluemapmini.share.receive false'); await sleep(300);
@@ -192,8 +192,10 @@ const GROUPS = {
     check('Without bluemapmini.share.send the sender is told no', /can't share your coordinates/.test(denied || ''), denied);
     s.cmd('bmt perm Tester bluemapmini.share.send true');
     s.cmd('bmt hidefrom Tester Alex on'); await sleep(300);
-    const hidden = await chat(t, '/hud share Alex', /Nobody called|Sent/);
-    check('A player hidden from the sender can\'t be named', /Nobody called Alex is online/.test(hidden || ''), hidden);
+    const hidden = await chat(t, '/hud share Alex', /Not sent|Sent/);
+    check('A player hidden from the sender can\'t be named', /^Not sent to Alex: they're offline or can't get/.test(hidden || ''), hidden);
+    const offline = await chat(t, '/hud share Zed', /Not sent|Sent/);
+    check('and gets the same answer as a name nobody online has', !!hidden && offline === hidden.replace('Alex', 'Zed'), `${hidden} | ${offline}`);
     s.cmd('bmt hidefrom Tester Alex off'); await sleep(300);
 
     await s.run('bmt sharefilter remove Blair', /BMT sharefilter/);
@@ -211,11 +213,11 @@ const GROUPS = {
 
     baseConfig({ 'share.cooldown-seconds': 0 }); await reload();
     m = marks();
-    const fallback = await chat(t, '/hud share Drew', /can receive|Sent/);
-    check('world-group leaves out a player in another world', /Nobody you picked/.test(fallback || '') && got(m).length === 0, fallback);
+    const fallback = await chat(t, '/hud share Drew', /Not sent|Sent/);
+    check('world-group leaves out a player in another world', /Not sent to Drew: they're offline or can't get your coordinates right now\./.test(fallback || '') && got(m).length === 0, fallback);
     baseConfig({ 'share.cooldown-seconds': 0, 'share.audience': 'server' }); await reload();
     m = marks();
-    sent = await chat(t, '/hud share Drew', /can receive|Sent/); await sleep(500);
+    sent = await chat(t, '/hud share Drew', /Not sent|Sent/); await sleep(500);
     check('server reaches a player in another world', /to 1 player: Drew/.test(sent || '') && got(m).includes('Drew'), sent);
 
     baseConfig({ 'share.cooldown-seconds': 30 }); await reload();

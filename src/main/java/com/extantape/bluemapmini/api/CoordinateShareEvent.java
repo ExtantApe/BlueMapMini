@@ -13,8 +13,10 @@ import java.util.Set;
  * server's chat rules, can decide who may receive them. Remove recipients to narrow the share, or cancel it
  * to send nothing. Players who turned shares off, or lack {@code bluemapmini.share.receive}, are already gone.
  *
- * <p>In the {@code posse} and {@code server} modes of {@code share.audience}, the recipients start as everyone
- * online, including players in other worlds.
+ * <p>In the {@code server} mode of {@code share.audience}, the recipients start as everyone online, including players
+ * in other worlds. In the {@code posse} and {@code posse-world-group} modes, BlueMapMini has already asked Posse and
+ * kept only players the sender may reach and who are on the sender's player list, so this event can only narrow the
+ * share: anyone a listener adds is ignored. If the event can't be fired, nothing is sent.
  */
 public final class CoordinateShareEvent extends Event implements Cancellable {
     private static final HandlerList HANDLERS = new HandlerList();
@@ -42,7 +44,10 @@ public final class CoordinateShareEvent extends Event implements Cancellable {
     public int getY() { return y; }
     public int getZ() { return z; }
 
-    /** Who will receive the coordinates. Mutable: remove anyone who mustn't. Adding is allowed but rarely wise. */
+    /**
+     * Who will receive the coordinates. Mutable: remove anyone who mustn't. Adding is allowed but rarely wise, and in
+     * Posse's modes anyone added is ignored.
+     */
     public Set<Player> getRecipients() { return recipients; }
 
     @Override
