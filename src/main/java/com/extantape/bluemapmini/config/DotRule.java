@@ -1,5 +1,6 @@
 package com.extantape.bluemapmini.config;
 
+import com.extantape.bluemapmini.PossePresence;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -69,12 +70,17 @@ public record DotRule(Audience audience, String problem) {
      * The startup line for player dots: the mode in effect and why. {@code circlesSetUp} is null when Posse can't be
      * asked. Names no player.
      */
-    public static String startupLine(Audience fromFile, boolean posseInstalled, Boolean circlesSetUp) {
+    public static String startupLine(Audience fromFile, PossePresence.Status posse, Boolean circlesSetUp) {
+        boolean posseInstalled = posse != PossePresence.Status.ABSENT;
         Audience effective = effective(fromFile, posseInstalled);
         String why = why(fromFile, posseInstalled);
         if (effective == Audience.WORLD) return "Player dots: everyone nearby in the same world (" + why + ").";
         String circles = !posseInstalled ? ""
-                : circlesSetUp == null ? " Posse can't be asked right now, so nobody gets a dot."
+                : circlesSetUp == null ? switch (posse) {
+                    case NOT_LOADED -> " Posse didn't load, so nobody gets a dot until it does.";
+                    case NOT_ENABLED -> " Posse isn't running yet, so nobody gets a dot until it starts.";
+                    default -> " Posse isn't answering, or is older than 0.12.0, so nobody gets a dot.";
+                }
                 : circlesSetUp ? ""
                 : " Posse has no circles set up, or is paused, so nobody gets a dot. Players with posse.bypass still see whoever"
                         + " Posse allows.";

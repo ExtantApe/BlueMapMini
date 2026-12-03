@@ -8,6 +8,7 @@ import de.bluecolored.bluemap.api.BlueMapMap;
 import de.bluecolored.bluemap.api.BlueMapWorld;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import com.extantape.bluemapmini.PossePresence;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -66,11 +67,12 @@ public final class HudManager {
     private int cycle;
     private final Map<UUID, Boolean> bossBarBlocked = new HashMap<>();
 
-    public HudManager(Plugin plugin, PackService packs) {
+    public HudManager(Plugin plugin, PackService packs, PossePresence posse) {
         this.plugin = plugin;
         this.packs = packs;
+        // A Posse jar that failed to load still counts as installed, so dots stay off (K998 review).
         this.dots = new PlayerDots(() -> PosseLink.find(Bukkit.getPluginManager(), Bukkit.getServicesManager()),
-                () -> Bukkit.getPluginManager().getPlugin("Posse") != null,
+                posse::installed,
                 plugin.getLogger()::warning, System::currentTimeMillis);
     }
 

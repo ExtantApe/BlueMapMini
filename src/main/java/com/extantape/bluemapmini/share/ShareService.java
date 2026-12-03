@@ -40,8 +40,9 @@ public final class ShareService {
 
     static final String OFF_FOR_NOW = "Sharing coordinates is off on this server for now. An admin has been told why.";
     static final String NOT_HERE = "You can't share your coordinates where you are right now.";
-    static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: share.audience follows Posse, and Posse's "
-            + "reach check couldn't be used. Check that Posse is running and up to date.";
+    /** Said whatever share.audience is, since shares follow Posse whenever it's installed (K998). */
+    static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: Posse's reach check couldn't be used. "
+            + "Check that Posse is running and up to date.";
     /** Shown when Posse has no circles set up. Names nobody (K998). */
     static final String NO_CIRCLES = "Sharing coordinates is off on this server until player circles are set up.";
     static final String NO_CIRCLES_LOG = "Coordinate sharing is off: Posse is installed and has no circles set up, so "
@@ -90,14 +91,15 @@ public final class ShareService {
     }
 
     /**
-     * Who the sender may be offered, by name, in name order. In Posse's modes a player is offered only if they are on
-     * the sender's player list and Posse says the sender may reach them; with no Posse to ask, nobody is. Throws if a
-     * Posse call fails, so a broken Posse can never leave a player in.
+     * Who the sender may be offered, by name, in name order, for a share, the share dialog and tab completion. In
+     * Posse's modes, and in every mode while Posse is installed, a player is offered only if they are on the sender's
+     * player list and Posse says the sender may reach them, so a name Posse hides is never listed (K998 review). With
+     * no Posse to ask, nobody is. Throws if a Posse call fails, so a broken Posse can never leave a player in.
      */
     static List<Player> pick(Player sender, Collection<? extends Player> online, HudConfig.ShareAudience audience,
-                             Predicate<Player> receives, PosseShareLink.Reach posse) {
-        boolean byPosse = followsPosse(audience);
-        if (byPosse && posse == null) return List.of();
+                             boolean posseInstalled, Predicate<Player> receives, PosseShareLink.Reach posse) {
+        boolean byPosse = narrowOnly(audience, posseInstalled);
+        if (byPosse && (posse == null || posse == PosseShareLink.TOO_OLD)) return List.of();
         String here = sender.getWorld().getName();
         List<Player> result = new ArrayList<>();
         for (Player other : online) {
@@ -173,17 +175,20 @@ public final class ShareService {
         String wait = cooldown(sender);
         if (wait != null) return Offer.refused(wait);
         try {
-            return new Offer(null, pick(sender, Bukkit.getOnlinePlayers(), audience, this::receives, posse));
+            return new Offer(null, pick(sender, Bukkit.getOnlinePlayers(), audience, posseInstalled, this::receives, posse));
         } catch (RuntimeException e) {
             warn(POSSE_UNAVAILABLE);
             return Offer.refused(OFF_FOR_NOW);
         }
     }
 
-    /** Whether a plugin called Posse is installed, in any state. If that can't be worked out, it counts as installed. */
+    /**
+     * Whether Posse is installed, in any state, a jar that failed to load included (K998 review). If that can't be
+     * worked out, it counts as installed.
+     */
     private boolean posseInstalled() {
         try {
-            return plugin.getServer().getPluginManager().getPlugin("Posse") != null;
+            return plugin.posse().installed();
         } catch (RuntimeException e) {
             return true;
         }
@@ -302,7 +307,7 @@ public final class ShareService {
         List<Player> offeredToEvent = new ArrayList<>(recipients);
         CoordinateShareEvent event = new CoordinateShareEvent(sender, world, x, y, z, recipients);
         List<Player> received = afterEvent(sender, offeredToEvent, event, Bukkit.getPluginManager()::callEvent,
-                followsPosse(config().audience()),
+                narrowOnly(config().audience(), posseInstalled()),
                 e -> plugin.getLogger().log(Level.WARNING, "A share was stopped because the share event failed", e));
         if (received == null) {
             sender.sendMessage(Component.text("Your coordinates weren't sent.", NamedTextColor.YELLOW));
@@ -356,6 +361,14 @@ public final class ShareService {
             if (player.isOnline()) received.add(player);
         }
         return received;
+    }
+
+    /**
+     * Whether Posse has the last word on who receives a share: in Posse's modes, and in every mode while Posse is
+     * installed. Then a share event listener can only remove recipients, never add one Posse didn't approve.
+     */
+    static boolean narrowOnly(HudConfig.ShareAudience audience, boolean posseInstalled) {
+        return followsPosse(audience) || posseInstalled;
     }
 
     /** Where the coordinates are, by dimension, so world names that might mean something private aren't shown. */

@@ -62,6 +62,7 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     private HudFonts fonts;
     private IconSet icons;
     private ShareService shares;
+    private PossePresence posse;
     private ShareMenu shareMenu;
     private final Consumer<BlueMapAPI> onBlueMapEnable = api -> Bukkit.getScheduler().runTask(this, () -> startRendering(api));
     private final Consumer<BlueMapAPI> onBlueMapDisable = api -> Bukkit.getScheduler().runTask(this, this::stopRendering);
@@ -72,7 +73,11 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         saveDefaultConfig();
         config = HudConfig.from(getConfig());
         packs = new PackService(this, getDataFolder().toPath().resolve("pack"));
-        hud = new HudManager(this, packs);
+        posse = new PossePresence(() -> {
+            org.bukkit.plugin.Plugin found = getServer().getPluginManager().getPlugin("Posse");
+            return found == null ? null : found.isEnabled();
+        }, getServer().getPluginsFolder().toPath());
+        hud = new HudManager(this, packs, posse);
         readDotRule();
         shares = new ShareService(this);
         shareMenu = new ShareMenu(this, shares);
@@ -103,12 +108,14 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     public HudConfig config() { return config; }
     public HudManager hud() { return hud; }
     public ShareService shares() { return shares; }
+    public PossePresence posse() { return posse; }
     public ShareMenu shareMenu() { return shareMenu; }
     public PackService packs() { return packs; }
 
     /** Re-reads config.yml. Players get the pack again only if its contents changed. */
     public void reload() {
         reloadConfig();
+        posse.rescan();
         readDotRule();
         config = HudConfig.from(getConfig());
         logShareAudience();
@@ -317,7 +324,9 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     private void logDotAudience() {
         if (dotRule.problem() != null) getLogger().warning(dotRule.problem());
         PlayerDots dots = hud.dots();
-        getLogger().info(DotRule.startupLine(dotRule.audience(), dots.posseInstalled(), dots.circlesSetUp()));
+        String problem = posse.problem();
+        if (problem != null) getLogger().warning(problem);
+        getLogger().info(DotRule.startupLine(dotRule.audience(), posse.status(), dots.circlesSetUp()));
         dots.warnIfOff();
     }
 

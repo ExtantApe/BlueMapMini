@@ -9,6 +9,8 @@
 // Usage: node posse.js <dir> <jar> <port> <posseJar> [olderPosseJar], <dir> and <jar> relative to the work folder.
 const { Server, Bot, Pack, gridOf, iconCell, decodeFrame, check, skip, section, summary, sleep, until } = require('./lib.js');
 const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
 const [dir, jar, portS, newJar, oldJar] = process.argv.slice(2);
 const port = +portS;
 const s = new Server(dir, jar, port);
@@ -423,6 +425,40 @@ async function joinAll(names) {
       for (const b of Object.values(bots)) await b.cleanQuit();
       await s.stop();
     }
+
+    // K998 review: a Posse jar that Paper can't load must not open dots and shares to everyone. The jar is a made-up
+    // one named Posse whose main class doesn't exist, under another file name, so it is found by its plugin name. The
+    // settings are the most open ones, so any dot or share here would be the fail-open bug.
+    section('A Posse jar that fails to load: no dots and no shares, even with world and server');
+    fs.rmSync(installed, { force: true });
+    const brokenDir = s.path('broken-posse');
+    fs.mkdirSync(brokenDir, { recursive: true });
+    fs.writeFileSync(path.join(brokenDir, 'paper-plugin.yml'),
+      "name: Posse\nversion: 0.12.0\nmain: invalid.posse.Missing\napi-version: '26.1'\n");
+    execFileSync('zip', ['-q', s.path('plugins', 'friends.jar'), 'paper-plugin.yml'], { cwd: brokenDir });
+    s.setConfig({ 'players.audience': 'world', 'share.audience': 'server' });
+    await s.start(); await sleep(4000);
+    check('Paper did not enable the broken Posse', !/Enabling Posse v/.test(s.log));
+    const failedLines = s.log.split('\n').filter((l) => /Posse is in the plugins folder \(friends\.jar\) but didn't load/.test(l));
+    check('The console says Posse is in the plugins folder but didn\'t load', failedLines.length >= 1, failedLines.length);
+    check('The startup line says nobody gets a dot', /Player dots: only players who share a Posse circle.*Posse didn't load, so nobody gets a dot/.test(s.log));
+    bots = await joinAll(['Tester', 'Alex']);
+    await gather(bots);
+    await checkDots('Tester is sent a map with no dots', bots.Tester, none);
+    await checkDots('either way', bots.Alex, none);
+    let from = bots.Alex.chat.length;
+    mark = s.mark();
+    const failedShare = await say(bots.Tester, '/hud share everyone', SHARE_ANSWER);
+    await sleep(600);
+    check('A share is refused', /Sharing coordinates is off on this server for now/.test(failedShare || '') && !heard(bots.Alex, from), failedShare);
+    const failedTab = await offersNothing(bots.Tester, '/hud share ');
+    check('and Tab offers nobody, though Alex is online', failedTab === true, failedTab);
+    const consoleLines = s.log.split('\n').filter((l) => /Posse|Player dots|Coordinate sharing/.test(l));
+    check('and no console line about it names a player', consoleLines.every((l) => !/Tester|Alex/.test(l)));
+    for (const b of Object.values(bots)) await b.cleanQuit();
+    await s.stop();
+    fs.rmSync(s.path('plugins', 'friends.jar'), { force: true });
+    fs.rmSync(brokenDir, { recursive: true, force: true });
   } catch (e) {
     check('posse finished', false, e.stack?.slice(0, 400));
     for (const b of Object.values(bots)) try { await b.cleanQuit(); } catch {}

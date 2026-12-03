@@ -77,7 +77,8 @@ fullscreen:
 
 players:
   # Who can be a dot on the map: world or posse. When Posse is installed, dots always follow Posse, whatever this
-  # says, and the console says so at startup.
+  # says, and the console says so at startup. A Posse jar that fails to load still counts as installed, so nobody is
+  # shown until it's fixed or removed.
   #   world  anyone nearby in your world, subject to the settings below. Only on a server without Posse.
   #   posse  only players who share a Posse circle with you, or when either of you has posse.bypass. Being in the
   #          same world doesn't count, so this is stricter than chat. With no circles set up in Posse, nobody is
@@ -149,7 +150,8 @@ share:
   # Any plugin that listens to the share event can still narrow a share. Players who turned shares off
   # (/hud hide shares) or lack bluemapmini.share.receive are never offered. An unknown value counts as off.
   # With Posse installed and no circles set up in it, sharing is off in every mode. A Posse older than 0.12.0, or
-  # one that isn't answering, also turns sharing off in every mode.
+  # one that isn't answering or whose jar failed to load, also turns sharing off in every mode. While Posse is
+  # installed, only players Posse lets the sender reach are offered, in every mode.
   audience: "off"
   # Seconds a player waits between shares, so it can't be used to spam.
   cooldown-seconds: 30
