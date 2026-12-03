@@ -4,7 +4,7 @@ Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE
 
 ## 2026-12-02: No circles means no dots or shares, and Posse decides when installed (0.6.0, K998)
 
-Kids' safety and fail-closed checks, so always covered. Unit tests passed (157, 21 new). `test/live/posse.js` passed on throwaway Paper 26.1.2 (88/88, one skipped by design), with Posse 0.12.0 from its branch and the released 0.11.4 as the older Posse; 26.2 and 26.3 are in progress. The first run caught a test mistake: the share warning is logged once a minute, so it's now checked once across the three modes.
+Kids' safety and fail-closed checks, so always covered. Unit tests passed (157, 21 new). `test/live/posse.js` passed 88/88 on throwaway Paper 26.1.2, 26.2 and 26.3 (one skipped by design), with Posse 0.12.0 from its branch and the released 0.11.4 as the older Posse. The first run caught a test mistake: the share warning is logged once a minute, so it's now checked once across the three modes.
 
 | Promise | Covered by |
 | --- | --- |
