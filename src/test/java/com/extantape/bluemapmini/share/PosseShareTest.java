@@ -339,6 +339,15 @@ class PosseShareTest {
         assertFalse(ShareService.notSent(named.unmatched()).contains("Blair"));
     }
 
+    @Test
+    void everyoneIsReadFromTheNamesSoTabNeedNotOfferItAsAFixedWord() {
+        assertTrue(ShareService.meansEveryone("everyone"));
+        assertTrue(ShareService.meansEveryone(" Everyone "));
+        assertFalse(ShareService.meansEveryone("everyone Alex"));
+        assertFalse(ShareService.meansEveryone("Alex"));
+        assertFalse(ShareService.meansEveryone(null));
+    }
+
     // ---- The share event can only narrow ----
 
     private List<Player> fire(boolean narrowOnly, java.util.function.Consumer<CoordinateShareEvent> fire, List<RuntimeException> failures) {

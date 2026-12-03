@@ -211,6 +211,10 @@ public final class ShareService {
 
     /** /hud share with names: refused before any name is looked at, then the same answer for every name that can't get it. */
     public void shareWith(Player sender, String typed) {
+        if (meansEveryone(typed)) {
+            share(sender, null);
+            return;
+        }
         Offer offer = offer(sender);
         if (offer.refusal() != null) {
             sender.sendMessage(Component.text(offer.refusal(), NamedTextColor.RED));
@@ -223,6 +227,11 @@ public final class ShareService {
             return;
         }
         send(sender, offer, named.found(), named.unmatched());
+    }
+
+    /** Whether {@code /hud share <typed>} means everyone the sender can share with. */
+    static boolean meansEveryone(String typed) {
+        return typed != null && typed.strip().equalsIgnoreCase("everyone");
     }
 
     /**

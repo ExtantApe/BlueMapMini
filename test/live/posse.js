@@ -61,6 +61,17 @@ const onlyTheEastOne = (d) => d.length === 1 && d[0].east > 1;
 const count = (n) => (d) => d.length === n;
 
 /**
+ * Whether Tab offers nothing for {@code text}. Paper sends no answer when there's nothing to suggest, so silence counts
+ * only right after the same bot got a real answer for {@code control}.
+ */
+async function offersNothing(bot, text, control = '/hud sh') {
+  const ok = await bot.suggest(control);
+  if (!Array.isArray(ok) || ok.length === 0) return `control ${control} got ${JSON.stringify(ok)}`;
+  const got = await bot.suggest(text);
+  return got === null || (Array.isArray(got) && got.length === 0) ? true : JSON.stringify(got);
+}
+
+/**
  * The most player dots in the map this bot had at frame number {@code from} (its last readable frame before then) and
  * in every map frame after. Null if the bot has no pack or no readable frame in that span, so a missing map can't
  * pass for a map with no dots.
@@ -125,6 +136,7 @@ async function joinAll(names) {
     check('Posse found BlueMapMini\'s share event', /BlueMapMini found: coordinate shares follow the same rules as chat/.test(s.log));
     bots = await joinAll(['Tester', 'Alex', 'Blair', 'Casey']);
     await giveCircles();
+    await sleep(2500); // presence: reach relists circle-mates every two seconds, and a share follows the list.
     let marks = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
     const sent = await say(bots.Tester, '/hud share everyone', /Sent your coordinates|weren't sent|can receive/);
     await sleep(600);
@@ -147,8 +159,8 @@ async function joinAll(names) {
     check('and its Everyone button counts only who it may reach', /Send to everyone here \(1\)/.test(dump) && (dump.match(/minecraft:boolean/g) || []).length === 1);
     let tab = await bots.Tester.suggest('/hud share ');
     check('Tab offers the circle-mate and nobody else', Array.isArray(tab) && tab.includes('Alex') && !tab.some((n) => /Blair|Casey/.test(n)), JSON.stringify(tab));
-    tab = await bots.Tester.suggest('/hud share Bl');
-    check('even with the name half typed', Array.isArray(tab) && tab.length === 0, JSON.stringify(tab));
+    let silent = await offersNothing(bots.Tester, '/hud share Bl', '/hud share Al');
+    check('even with the name half typed', silent === true, silent);
     marks = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
     const hiddenAnswer = await say(bots.Tester, '/hud share Blair', /^Not sent|^Sent your/);
     const offlineAnswer = await say(bots.Tester, '/hud share Zed', /^Not sent|^Sent your/);
@@ -163,8 +175,8 @@ async function joinAll(names) {
     const nobody = await say(bots.Tester, '/hud share', /nobody you can share|^Sent your/);
     await sleep(500);
     check('Unlisted: no dialog, and the sender is told there is nobody', dialogs.length === 0 && !!nobody, nobody);
-    tab = await bots.Tester.suggest('/hud share ');
-    check('Unlisted: Tab offers nobody', Array.isArray(tab) && tab.length === 0, JSON.stringify(tab));
+    silent = await offersNothing(bots.Tester, '/hud share ');
+    check('Unlisted: Tab offers nobody, not even everyone', silent === true, silent);
     const unlistedAnswer = await say(bots.Tester, '/hud share Alex', /^Not sent|^Sent your/);
     check('Unlisted: naming them gets the offline answer', !!unlistedAnswer && offlineAnswer === unlistedAnswer.replace('Alex', 'Zed'), unlistedAnswer);
     await say(bots.Tester, '/hud share everyone', /nobody you can share|^Sent your/);
@@ -180,8 +192,8 @@ async function joinAll(names) {
     const refusedReal = await say(bots.Casey, '/hud share Alex', /can't share|^Not sent|^Sent your/);
     const refusedFake = await say(bots.Casey, '/hud share Zed', /can't share|^Not sent|^Sent your/);
     check('A sender who may not speak gets one refusal, the same for any name', /can't share your coordinates where you are/.test(refusedReal || '') && refusedReal === refusedFake, `${refusedReal} | ${refusedFake}`);
-    tab = await bots.Casey.suggest('/hud share ');
-    check('and Tab offers them nobody', Array.isArray(tab) && tab.length === 0, JSON.stringify(tab));
+    silent = await offersNothing(bots.Casey, '/hud share ');
+    check('and Tab offers them nobody', silent === true, silent);
 
     for (const b of Object.values(bots)) await b.cleanQuit();
     await s.stop();
@@ -298,8 +310,8 @@ async function joinAll(names) {
     check('The sender is told sharing is off', /Sharing coordinates is off on this server for now/.test(off || ''), off);
     check('and nobody receives anything', !heard(bots.Alex, m));
     check("The log says Posse isn't installed", /share\.audience follows Posse's player groups, and Posse isn't running/.test(s.since(mark)));
-    const noPosseTab = await bots.Tester.suggest('/hud share ');
-    check('and Tab offers nobody, though Alex is online', Array.isArray(noPosseTab) && noPosseTab.length === 0, JSON.stringify(noPosseTab));
+    const noPosseTab = await offersNothing(bots.Tester, '/hud share ');
+    check('and Tab offers nobody, though Alex is online', noPosseTab === true, noPosseTab);
 
     section('BlueMapMini without Posse, players.audience: posse: no dots, not unfiltered');
     await gather(bots);

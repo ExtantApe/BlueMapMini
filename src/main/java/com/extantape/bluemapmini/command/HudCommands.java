@@ -171,7 +171,7 @@ public final class HudCommands {
                                 .executes(ctx -> withPlayer(ctx, (p, s) -> setTheme(p, s, StringArgumentType.getString(ctx, "name"))))))
                 .then(Commands.literal("share")
                         .executes(player((p, s) -> plugin.shareMenu().open(p)))
-                        .then(Commands.literal("everyone").executes(player((p, s) -> plugin.shares().share(p, null))))
+                        // "everyone" is read from the names, not a fixed word, so Tab offers it only when there is someone.
                         .then(Commands.argument("players", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> {
                                     if (!(ctx.getSource().getSender() instanceof Player p)) return builder.buildFuture();
@@ -182,6 +182,7 @@ public final class HudCommands {
                                     // Nothing while sharing is refused, so tab can't be used to see who is online.
                                     var offer = plugin.shares().offer(p);
                                     if (offer.refusal() != null) return names.buildFuture();
+                                    if (cut == 0 && !offer.players().isEmpty() && "everyone".startsWith(typed)) names.suggest("everyone");
                                     for (Player other : offer.players()) {
                                         if (other.getName().toLowerCase(Locale.ROOT).startsWith(typed)) names.suggest(other.getName());
                                     }

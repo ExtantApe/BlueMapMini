@@ -2,6 +2,26 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-12-02: Shares in the Posse modes fail closed (0.5.4, K997)
+
+Kids' safety, so always covered. Unit tests passed (136, 22 new in `PosseShareTest`). `test/live/posse.js` passed 68/68 with one check skipped by design (as on the K908 entry), and the live `share` group passed 31/31, on throwaway Paper 26.1.2, 26.2 and 26.3, with the real Posse 0.11.4 release jar and the 0.11.2 jar for the older-Posse check. The rest of the live suite wasn't rerun, because nothing it covers changed.
+
+| Promise | Covered by |
+| --- | --- |
+| In the Posse modes a share reaches only players Posse's own checks allow, before the share event fires, so a missing, broken or throwing listener can't widen it | unit `posseModesOfferOnlyPlayersPosseLetsTheSenderReach`, `withNoListenerOnlyPlayersPosseAllowsGetIt`, `aListenerThatThrowsCannotWidenTheShare`; live shares stay in the circle with Posse's listener running |
+| The event can only narrow: a player a listener adds is dropped, and an event that can't fire sends nothing | unit `inPosseModesAPlayerAddedByAListenerIsDropped`, `anEventThatCannotBeFiredSendsNothing`, `aListenerCanStillNarrowOrCancel`; live share group, a rules plugin removing a recipient and cancelling |
+| No usable Posse means no share, said to the console with no names: missing, disabled, older than 0.11.0 or unreadable, no service, someone else's service, a missing method, a check that throws | unit `noUsablePosseMeansNoChecks`, `aCheckThatFailsInsidePosseThrowsAndIsNeverAYes`, `anAnswerThatIsNotAPlainYesIsANo`, `posseModesRefuseWhenPosseCannotBeAskedAndSayWhyNamingNobody`, `aFailingSpeakCheckRefusesAndANoIsTheSendersOwnRefusal`, `withNoPosseToAskNobodyIsOffered`, `aFailingReachCheckThrowsSoTheShareIsRefusedAndNeverSentToWhoeverIsLeft`; live without Posse (Tab offers nobody though a player is online) and with Posse 0.11.2 |
+| A sender Posse won't let speak is refused before any name is looked at | unit `aFailingSpeakCheckRefusesAndANoIsTheSendersOwnRefusal`; live the same refusal for a real name and a made-up one, and Tab offers nothing |
+| The dialog, Tab and `/hud share <name>` name nobody Posse keeps off the sender's player list, and the Everyone count counts only who may be reached | unit `aPlayerPosseTookOffTheListIsNeverOfferedEvenIfReachable`, `theEveryoneCountIsOnlyThePlayersPosseAllows`; live the dialog names only the circle-mate with "Send to everyone here (1)", Tab offers only them (with the name half typed too), and a reachable player held off the list gets no dialog entry, no Tab entry, no share by name or by Everyone, with a listed control |
+| An offline name and a hidden one get the same answer, so the answer can't show who is online | unit `anOfflineNameAndAHiddenOneGetTheSameAnswer`, `namesAreEchoedAsTypedSoTheRealSpellingIsNeverConfirmed`; live in `posse.js` (a player in another circle and an unlisted one, each against an offline name) and in the share group (a player hidden from the sender) |
+| Tab offers `everyone` only when there's someone to send to | unit `everyoneIsReadFromTheNamesSoTabNeedNotOfferItAsAFixedWord`; live Tab offers nothing when refused or with nobody listed |
+| The live dot checks can't pass on a missing map | `posse.js`: a bot with no pack or no readable frame now fails the shutdown check, which covers all four bots |
+
+- Paper sends no Tab answer when there's nothing to suggest, so each "Tab offers nothing" check first gets a real answer from the same bot as a control.
+- The unlisted case uses a test helper that takes a player off the sender's list every tick, because Posse lists anyone chat reaches.
+- Not covered: pressing the dialog's buttons (the bot can't click them; they call the same code as `/hud share <names>` and `everyone`), and a real game client.
+- Out of scope here: Posse with no circles set up still allows every dot and every share. That's K998.
+
 ## 2026-12-02: Player dots, the fail-closed paths left over from 0.5.3 (K908)
 
 No plugin code changed; the jar is still 0.5.3. Unit tests passed (114, one new). `test/live/posse.js` passed 53/53 on throwaway Paper 26.1.2, 26.2 and 26.3 with the real Posse 0.11.4 release jar, with one check skipped by design (below), and 53/53 on 26.3 with the real Posse 0.11.3 release jar. Each run also used the real Posse 0.11.2 release jar for the older-Posse check. The rest of the live suite wasn't rerun, because nothing it covers changed.

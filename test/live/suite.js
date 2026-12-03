@@ -201,7 +201,7 @@ const GROUPS = {
     await s.run('bmt sharefilter remove Blair', /BMT sharefilter/);
     m = marks(); log = s.mark();
     sent = await chat(t, '/hud share everyone', /Sent your coordinates/); await sleep(500);
-    const notSent = t.chat.slice(-3).find((x) => /^Not sent to/.test(x));
+    const notSent = t.chat.slice(-3).findLast((x) => /^Not sent to/.test(x));
     check('A rules plugin can remove a recipient', JSON.stringify(got(m)) === '["Alex","Casey"]', got(m).join(','));
     check('It saw everyone offered first', /BMT share from Tester at 8 120 -9 to \[Alex, Blair, Casey\]/.test(s.since(log)), s.since(log).split('\n').find((l) => /BMT share/.test(l)));
     check('The sender hears who was left out', /Not sent to Blair/.test(notSent || ''), notSent);
