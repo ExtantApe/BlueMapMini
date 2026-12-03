@@ -5,10 +5,10 @@ import java.util.Map;
 import java.util.function.Function;
 
 /** Stand-ins for Bukkit interfaces. A call that wasn't given an answer fails the test. */
-final class Fakes {
+public final class Fakes {
     private Fakes() {}
 
-    static <T> T fake(Class<T> type, String name, Map<String, Function<Object[], Object>> answers) {
+    public static <T> T fake(Class<T> type, String name, Map<String, Function<Object[], Object>> answers) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, method, args) -> {
             switch (method.getName()) {
                 case "equals": return self == args[0];

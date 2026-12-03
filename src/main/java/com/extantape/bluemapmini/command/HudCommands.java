@@ -5,7 +5,6 @@ import com.extantape.bluemapmini.config.HudConfig;
 import com.extantape.bluemapmini.hud.HudManager;
 import com.extantape.bluemapmini.hud.HudSession;
 import com.extantape.bluemapmini.hud.PlayerSettings;
-import com.extantape.bluemapmini.share.ShareService;
 import com.extantape.bluemapmini.theme.Theme;
 import com.extantape.bluemapmini.theme.ThemeSet;
 import com.mojang.brigadier.Command;
@@ -172,7 +171,7 @@ public final class HudCommands {
                                 .executes(ctx -> withPlayer(ctx, (p, s) -> setTheme(p, s, StringArgumentType.getString(ctx, "name"))))))
                 .then(Commands.literal("share")
                         .executes(player((p, s) -> plugin.shareMenu().open(p)))
-                        .then(Commands.literal("everyone").executes(player((p, s) -> plugin.shares().share(p, null))))
+                        // "everyone" is read from the names, not a fixed word, so Tab offers it only when there is someone.
                         .then(Commands.argument("players", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> {
                                     if (!(ctx.getSource().getSender() instanceof Player p)) return builder.buildFuture();
@@ -180,12 +179,16 @@ public final class HudCommands {
                                     int cut = Math.max(remaining.lastIndexOf(' '), remaining.lastIndexOf(',')) + 1;
                                     String typed = remaining.substring(cut).toLowerCase(Locale.ROOT);
                                     var names = builder.createOffset(builder.getStart() + cut);
-                                    for (Player other : plugin.shares().candidates(p)) {
+                                    // Nothing while sharing is refused, so tab can't be used to see who is online.
+                                    var offer = plugin.shares().offer(p);
+                                    if (offer.refusal() != null) return names.buildFuture();
+                                    if (cut == 0 && !offer.players().isEmpty() && "everyone".startsWith(typed)) names.suggest("everyone");
+                                    for (Player other : offer.players()) {
                                         if (other.getName().toLowerCase(Locale.ROOT).startsWith(typed)) names.suggest(other.getName());
                                     }
                                     return names.buildFuture();
                                 })
-                                .executes(ctx -> withPlayer(ctx, (p, s) -> shareWith(p, StringArgumentType.getString(ctx, "players"))))))
+                                .executes(ctx -> withPlayer(ctx, (p, s) -> plugin.shares().shareWith(p, StringArgumentType.getString(ctx, "players"))))))
                 .then(Commands.literal("hide")
                         .then(partOption("coords", false)).then(partOption("players", false)).then(partOption("markers", false))
                         .then(partOption("clock", false)).then(partOption("shares", false)))
@@ -235,20 +238,6 @@ public final class HudCommands {
                 error(p, "The clock is turned off on this server, so it won't show.");
             }
         }));
-    }
-
-    /** Shares with the players named, separated by spaces or commas. */
-    private void shareWith(Player sender, String names) {
-        List<Player> found = new java.util.ArrayList<>();
-        List<String> missing = new java.util.ArrayList<>();
-        for (String name : names.split("[\\s,]+")) {
-            if (name.isEmpty()) continue;
-            Player player = ShareService.findVisible(sender, name);
-            if (player == null) missing.add(name);
-            else if (!found.contains(player)) found.add(player);
-        }
-        if (!missing.isEmpty()) error(sender, "Nobody called " + String.join(", ", missing) + " is online.");
-        if (!found.isEmpty()) plugin.shares().share(sender, found);
     }
 
     /** Lists the themes, marking the player's own, with each name clickable to switch to it. */

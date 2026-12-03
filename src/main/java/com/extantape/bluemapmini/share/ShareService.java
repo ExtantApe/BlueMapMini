@@ -22,18 +22,33 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.logging.Level;
 
 /**
  * Shares a player's coordinates with people they choose. Nothing is sent without the sender asking, and
  * players can turn receiving off. Other plugins can narrow or stop any share through {@link CoordinateShareEvent}.
+ * <p>
+ * In Posse's modes BlueMapMini asks Posse itself who the sender may reach, and leaves out anyone Posse has taken off
+ * the sender's player list, before anyone is named, counted or sent anything (K997). If Posse can't be asked, nothing
+ * is shared and nobody is named.
  */
 public final class ShareService {
     public static final String SEND = "bluemapmini.share.send";
     public static final String RECEIVE = "bluemapmini.share.receive";
 
+    static final String OFF_FOR_NOW = "Sharing coordinates is off on this server for now. An admin has been told why.";
+    static final String NOT_HERE = "You can't share your coordinates where you are right now.";
+    static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: share.audience follows Posse, and Posse's "
+            + "reach check couldn't be used. Check that Posse is running and up to date.";
+    static final long WARN_EVERY_MILLIS = 60_000;
+
     private final BlueMapMiniPlugin plugin;
     /** When each player last shared. Kept across rejoins, so leaving can't skip the cooldown. */
     private final Map<UUID, Long> lastShare = new HashMap<>();
+    private String lastWarning;
+    private long warnedAt;
 
     public ShareService(BlueMapMiniPlugin plugin) {
         this.plugin = plugin;
@@ -50,9 +65,14 @@ public final class ShareService {
         return world;
     }
 
+    /** Whether this audience follows Posse, so Posse's own check decides who may receive. */
+    static boolean followsPosse(HudConfig.ShareAudience audience) {
+        return audience == HudConfig.ShareAudience.POSSE || audience == HudConfig.ShareAudience.POSSE_WORLD_GROUP;
+    }
+
     /**
-     * Whether a player in {@code otherWorld} can be offered a share from {@code senderWorld} under this audience
-     * (D254). Posse's mode offers everyone and leaves narrowing to Posse through the share event; off offers nobody.
+     * Whether a player in {@code otherWorld} passes this audience's world rule from {@code senderWorld} (D254). Posse's
+     * modes also need Posse's own check, applied in {@link #pick}; off offers nobody.
      */
     static boolean offered(HudConfig.ShareAudience audience, String senderWorld, String otherWorld) {
         return switch (audience) {
@@ -63,45 +83,155 @@ public final class ShareService {
         };
     }
 
-    /** Players the sender can offer their coordinates to, by name. */
-    public List<Player> candidates(Player sender) {
-        HudConfig.ShareAudience audience = config().audience();
+    /**
+     * Who the sender may be offered, by name, in name order. In Posse's modes a player is offered only if they are on
+     * the sender's player list and Posse says the sender may reach them; with no Posse to ask, nobody is. Throws if a
+     * Posse call fails, so a broken Posse can never leave a player in.
+     */
+    static List<Player> pick(Player sender, Collection<? extends Player> online, HudConfig.ShareAudience audience,
+                             Predicate<Player> receives, PosseShareLink.Reach posse) {
+        boolean byPosse = followsPosse(audience);
+        if (byPosse && posse == null) return List.of();
         String here = sender.getWorld().getName();
         List<Player> result = new ArrayList<>();
-        for (Player other : Bukkit.getOnlinePlayers()) {
+        for (Player other : online) {
             if (other.equals(sender) || !sender.canSee(other)) continue;
-            if (!com.extantape.bluemapmini.Perms.has(other, RECEIVE) || !plugin.hud().session(other).settings().receiveShares) continue;
             if (!offered(audience, here, other.getWorld().getName())) continue;
+            // Posse hides names from Tab by unlisting, which leaves canSee true.
+            if (byPosse && !sender.isListed(other)) continue;
+            if (!receives.test(other)) continue;
+            if (byPosse && !posse.mayReach(sender, other)) continue;
             result.add(other);
         }
         result.sort(Comparator.comparing(p -> p.getName().toLowerCase(Locale.ROOT)));
         return result;
     }
 
-    /** An online player the sender can see, by name in any case, or null. */
-    public static Player findVisible(Player sender, String name) {
-        for (Player other : Bukkit.getOnlinePlayers()) {
-            if (other.getName().equalsIgnoreCase(name) && sender.canSee(other)) return other;
+    /**
+     * Why the sender can't share for a reason that has nothing to do with anyone else, or null. Covers everything but
+     * the cooldown. {@code olderPosse} is {@link #posseGuard}'s answer. {@code log} is told what the admin should know.
+     */
+    static String refusal(HudConfig.ShareAudience audience, boolean maySend, String olderPosse,
+                          PosseShareLink.Reach posse, Player sender, Consumer<String> log) {
+        if (audience == HudConfig.ShareAudience.OFF) return "Sharing coordinates is turned off on this server.";
+        if (!maySend) return "You can't share your coordinates here.";
+        if (olderPosse != null) {
+            log.accept(olderPosse);
+            return OFF_FOR_NOW;
         }
-        return null;
+        if (!followsPosse(audience)) return null;
+        if (posse == null) {
+            log.accept(POSSE_UNAVAILABLE);
+            return OFF_FOR_NOW;
+        }
+        try {
+            return posse.maySpeak(sender) ? null : NOT_HERE;
+        } catch (RuntimeException e) {
+            log.accept(POSSE_UNAVAILABLE);
+            return OFF_FOR_NOW;
+        }
     }
 
-    /** Why the sender can't share right now, or null if they can. */
-    public String blocked(Player sender) {
-        if (config().audience() == HudConfig.ShareAudience.OFF) return "Sharing coordinates is turned off on this server.";
-        if (!com.extantape.bluemapmini.Perms.has(sender, SEND)) return "You can't share your coordinates here.";
-        String guard = olderPosse();
-        if (guard != null) {
-            plugin.getLogger().warning(guard);
-            return "Sharing coordinates is off on this server for now. An admin has been told why.";
+    /** What a sender may do right now: a refusal to show them, or who they may share with (possibly nobody). */
+    public record Offer(String refusal, List<Player> players) {
+        static Offer refused(String why) {
+            return new Offer(why, List.of());
         }
+    }
+
+    /**
+     * Everything a share, the share dialog and tab completion need, worked out in one place. A refusal names nobody,
+     * and is decided before anyone is looked at. Main thread.
+     */
+    public Offer offer(Player sender) {
+        HudConfig.ShareAudience audience = config().audience();
+        PosseShareLink.Reach posse = followsPosse(audience)
+                ? PosseShareLink.find(plugin.getServer().getPluginManager(), plugin.getServer().getServicesManager())
+                : null;
+        String why = refusal(audience, com.extantape.bluemapmini.Perms.has(sender, SEND), olderPosse(audience), posse, sender, this::warn);
+        if (why != null) return Offer.refused(why);
+        String wait = cooldown(sender);
+        if (wait != null) return Offer.refused(wait);
+        try {
+            return new Offer(null, pick(sender, Bukkit.getOnlinePlayers(), audience, this::receives, posse));
+        } catch (RuntimeException e) {
+            warn(POSSE_UNAVAILABLE);
+            return Offer.refused(OFF_FOR_NOW);
+        }
+    }
+
+    private boolean receives(Player other) {
+        return com.extantape.bluemapmini.Perms.has(other, RECEIVE) && plugin.hud().session(other).settings().receiveShares;
+    }
+
+    private String cooldown(Player sender) {
         Long last = lastShare.get(sender.getUniqueId());
         long wait = last == null ? 0 : last + config().cooldownSeconds() * 1000L - System.currentTimeMillis();
-        if (wait > 0) {
-            long seconds = (wait + 999) / 1000;
-            return "You can share again in " + seconds + (seconds == 1 ? " second." : " seconds.");
+        if (wait <= 0) return null;
+        long seconds = (wait + 999) / 1000;
+        return "You can share again in " + seconds + (seconds == 1 ? " second." : " seconds.");
+    }
+
+    /** Admin warnings, at most once a minute unless the reason changes, since tab completion asks often. */
+    private void warn(String message) {
+        long now = System.currentTimeMillis();
+        if (message.equals(lastWarning) && now - warnedAt < WARN_EVERY_MILLIS) return;
+        lastWarning = message;
+        warnedAt = now;
+        plugin.getLogger().warning(message);
+    }
+
+    /**
+     * The one answer for every name that can't get a share: offline, hidden, unlisted by Posse, out of reach, or not
+     * taking shares. It echoes the names as typed, so it says nothing about who is online.
+     */
+    static String notSent(List<String> names) {
+        return "Not sent to " + String.join(", ", names) + ": "
+                + (names.size() == 1 ? "they're offline or can't" : "each is offline or can't")
+                + " get your coordinates right now.";
+    }
+
+    /** The players the typed names match among those offered, and the names that matched nobody, as typed. */
+    record Named(List<Player> found, List<String> unmatched) {}
+
+    /** Matches names separated by spaces or commas, in any case, against the players offered and nobody else. */
+    static Named match(String typed, List<Player> offered) {
+        List<Player> found = new ArrayList<>();
+        List<String> unmatched = new ArrayList<>();
+        for (String name : typed.split("[\\s,]+")) {
+            if (name.isEmpty()) continue;
+            Player player = null;
+            for (Player other : offered) if (other.getName().equalsIgnoreCase(name)) player = other;
+            if (player == null) {
+                if (!unmatched.contains(name)) unmatched.add(name);
+            } else if (!found.contains(player)) found.add(player);
         }
-        return null;
+        return new Named(found, unmatched);
+    }
+
+    /** /hud share with names: refused before any name is looked at, then the same answer for every name that can't get it. */
+    public void shareWith(Player sender, String typed) {
+        if (meansEveryone(typed)) {
+            share(sender, null);
+            return;
+        }
+        Offer offer = offer(sender);
+        if (offer.refusal() != null) {
+            sender.sendMessage(Component.text(offer.refusal(), NamedTextColor.RED));
+            return;
+        }
+        Named named = match(typed, offer.players());
+        if (named.found().isEmpty()) {
+            sender.sendMessage(Component.text(named.unmatched().isEmpty() ? "Name who to send your coordinates to."
+                    : notSent(named.unmatched()), NamedTextColor.YELLOW));
+            return;
+        }
+        send(sender, offer, named.found(), named.unmatched());
+    }
+
+    /** Whether {@code /hud share <typed>} means everyone the sender can share with. */
+    static boolean meansEveryone(String typed) {
+        return typed != null && typed.strip().equalsIgnoreCase("everyone");
     }
 
     /**
@@ -109,26 +239,30 @@ public final class ShareService {
      * {@code chosen} is null. Tells the sender exactly who received them. Must run on the main thread.
      */
     public void share(Player sender, Collection<Player> chosen) {
-        String blocked = blocked(sender);
-        if (blocked != null) {
-            sender.sendMessage(Component.text(blocked, NamedTextColor.RED));
+        Offer offer = offer(sender);
+        if (offer.refusal() != null) {
+            sender.sendMessage(Component.text(offer.refusal(), NamedTextColor.RED));
             return;
         }
-        List<Player> offered = candidates(sender);
+        send(sender, offer, chosen, List.of());
+    }
+
+    private void send(Player sender, Offer offer, Collection<Player> chosen, List<String> unmatched) {
+        List<Player> offered = offer.players();
         Set<Player> recipients = new LinkedHashSet<>();
-        List<String> unreachable = new ArrayList<>();
+        List<String> notSent = new ArrayList<>(unmatched);
         if (chosen == null) {
             recipients.addAll(offered);
         } else {
             for (Player player : chosen) {
                 if (offered.contains(player)) recipients.add(player);
-                else if (!player.equals(sender)) unreachable.add(player.getName());
+                else if (!player.equals(sender)) notSent.add(player.getName());
             }
         }
         if (recipients.isEmpty()) {
-            sender.sendMessage(Component.text(chosen == null
+            sender.sendMessage(Component.text(chosen == null || notSent.isEmpty()
                     ? "There's nobody you can share your coordinates with right now."
-                    : "Nobody you picked can receive shared coordinates right now.", NamedTextColor.YELLOW));
+                    : notSent(notSent), NamedTextColor.YELLOW));
             return;
         }
 
@@ -138,17 +272,15 @@ public final class ShareService {
         // The event's set may be changed by other plugins, so remember who was offered first.
         List<Player> offeredToEvent = new ArrayList<>(recipients);
         CoordinateShareEvent event = new CoordinateShareEvent(sender, world, x, y, z, recipients);
-        Bukkit.getPluginManager().callEvent(event);
-        if (event.isCancelled()) {
+        List<Player> received = afterEvent(sender, offeredToEvent, event, Bukkit.getPluginManager()::callEvent,
+                followsPosse(config().audience()),
+                e -> plugin.getLogger().log(Level.WARNING, "A share was stopped because the share event failed", e));
+        if (received == null) {
             sender.sendMessage(Component.text("Your coordinates weren't sent.", NamedTextColor.YELLOW));
             return;
         }
-        List<Player> received = new ArrayList<>();
-        for (Player player : event.getRecipients()) {
-            if (player.isOnline() && !player.equals(sender)) received.add(player);
-        }
         for (Player player : offeredToEvent) {
-            if (!received.contains(player)) unreachable.add(player.getName());
+            if (!received.contains(player)) notSent.add(player.getName());
         }
         if (received.isEmpty()) {
             sender.sendMessage(Component.text("Nobody could receive your coordinates.", NamedTextColor.YELLOW));
@@ -168,13 +300,33 @@ public final class ShareService {
         List<String> names = received.stream().map(Player::getName).toList();
         sender.sendMessage(Component.text("Sent your coordinates (" + coords + ") to " + names.size()
                 + (names.size() == 1 ? " player: " : " players: ") + String.join(", ", names) + ".", NamedTextColor.GRAY));
-        if (!unreachable.isEmpty()) {
-            sender.sendMessage(Component.text("Not sent to " + String.join(", ", unreachable)
-                    + ": they can't receive shared coordinates right now.", NamedTextColor.YELLOW));
-        }
+        if (!notSent.isEmpty()) sender.sendMessage(Component.text(notSent(notSent), NamedTextColor.YELLOW));
         if (config().log()) {
             plugin.getLogger().info(sender.getName() + " shared " + coords + " in " + world.getName() + " with " + String.join(", ", names));
         }
+    }
+
+    /**
+     * Fires the share event and returns who gets the coordinates, or null to send nothing: the event was cancelled, or
+     * firing it failed. With {@code narrowOnly}, as in Posse's modes, a listener can only remove people: anyone it
+     * added who wasn't offered is dropped.
+     */
+    static List<Player> afterEvent(Player sender, List<Player> offered, CoordinateShareEvent event,
+                                   Consumer<CoordinateShareEvent> fire, boolean narrowOnly, Consumer<RuntimeException> failed) {
+        try {
+            fire.accept(event);
+        } catch (RuntimeException e) {
+            failed.accept(e);
+            return null;
+        }
+        if (event.isCancelled()) return null;
+        List<Player> received = new ArrayList<>();
+        for (Player player : event.getRecipients()) {
+            if (player == null || player.equals(sender) || received.contains(player)) continue;
+            if (narrowOnly && !offered.contains(player)) continue;
+            if (player.isOnline()) received.add(player);
+        }
+        return received;
     }
 
     /** Where the coordinates are, by dimension, so world names that might mean something private aren't shown. */
@@ -194,7 +346,7 @@ public final class ShareService {
      * Returns why sharing is off, or null.
      */
     public static String posseGuard(HudConfig.ShareAudience audience, String version) {
-        boolean needsPosse = audience == HudConfig.ShareAudience.POSSE || audience == HudConfig.ShareAudience.POSSE_WORLD_GROUP;
+        boolean needsPosse = followsPosse(audience);
         if (version == null && !needsPosse) return null;
         if (version == null) return "Coordinate sharing is off: share.audience follows Posse's player groups, and Posse isn't running. Install Posse 0.11.0 or newer, or pick another share.audience.";
         String[] p = version.split("[.-]");
@@ -207,9 +359,9 @@ public final class ShareService {
         return "Coordinate sharing is off because Posse " + version + " can't see BlueMapMini's shares, so they'd skip its player groups. Update Posse to 0.11.0 or newer.";
     }
 
-    private String olderPosse() {
+    private String olderPosse(HudConfig.ShareAudience audience) {
         org.bukkit.plugin.Plugin posse = plugin.getServer().getPluginManager().getPlugin("Posse");
         boolean on = posse != null && posse.isEnabled();
-        return posseGuard(config().audience(), on ? posse.getPluginMeta().getVersion() : null);
+        return posseGuard(audience, on ? posse.getPluginMeta().getVersion() : null);
     }
 }

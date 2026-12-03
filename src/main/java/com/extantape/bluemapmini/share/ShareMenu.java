@@ -43,12 +43,13 @@ public final class ShareMenu {
     }
 
     public void open(Player sender) {
-        String blocked = shares.blocked(sender);
-        if (blocked != null) {
-            sender.sendMessage(Component.text(blocked, NamedTextColor.RED));
+        // Only players the sender may reach, and in Posse's modes only those on their player list, are named or counted.
+        ShareService.Offer offer = shares.offer(sender);
+        if (offer.refusal() != null) {
+            sender.sendMessage(Component.text(offer.refusal(), NamedTextColor.RED));
             return;
         }
-        List<Player> candidates = shares.candidates(sender);
+        List<Player> candidates = offer.players();
         if (candidates.isEmpty()) {
             sender.sendMessage(Component.text("There's nobody you can share your coordinates with right now.", NamedTextColor.YELLOW));
             return;

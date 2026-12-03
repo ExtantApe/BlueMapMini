@@ -335,6 +335,10 @@ class Bot {
     if (p.action === 0 || p.action === 3) this.frames.push({ t: Date.now(), id, title: p.title });
   }
   say(m) { this.bot.chat(m); }
+  /** What the server suggests for this text, as Tab would ask, or null if it didn't answer, so silence can't pass as nothing offered. */
+  async suggest(text) {
+    try { return (await this.bot.tabComplete(text, false, false, 5000)).map((m) => (typeof m === 'string' ? m : m.match)); } catch { return null; }
+  }
   sneak(on) { this.bot._client.write('player_input', { inputs: { shift: on } }); }
   swapF() { this.bot._client.write('block_dig', { status: 6, location: { x: 0, y: 0, z: 0 }, face: 0, sequence: 0 }); }
   /** Bars other than the given one, from this bot's point of view. */

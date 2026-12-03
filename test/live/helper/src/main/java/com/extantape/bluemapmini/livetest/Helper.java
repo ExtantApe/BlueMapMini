@@ -65,6 +65,17 @@ public final class Helper extends JavaPlugin {
                 }));
     }
 
+    private final java.util.Set<String> unlisted = new java.util.HashSet<>();
+    private org.bukkit.scheduler.BukkitTask unlistTask;
+
+    private void keepUnlisted() {
+        for (String key : unlisted) {
+            String[] names = key.split(" ");
+            Player viewer = player(names[0]), other = player(names[1]);
+            if (viewer != null && other != null && viewer.isListed(other)) viewer.unlistPlayer(other);
+        }
+    }
+
     private void say(String text) {
         getLogger().info("BMT " + text);
     }
@@ -84,6 +95,21 @@ public final class Helper extends JavaPlugin {
                     if (a[3].equals("on")) player(a[1]).hidePlayer(this, player(a[2]));
                     else player(a[1]).showPlayer(this, player(a[2]));
                     say("hidefrom " + a[3]);
+                }
+                case "unlist" -> { // unlist <viewer> <other> on|off: off the viewer's player list, as Posse does, kept off every tick
+                    String key = a[1] + " " + a[2];
+                    if (a[3].equals("on")) unlisted.add(key);
+                    else {
+                        unlisted.remove(key);
+                        Player viewer = player(a[1]), other = player(a[2]);
+                        if (viewer != null && other != null) viewer.listPlayer(other);
+                    }
+                    if (!unlisted.isEmpty() && unlistTask == null) {
+                        // Scheduled after Posse's own refresh task, so in any tick it runs last and undoes Posse's listing.
+                        unlistTask = Bukkit.getScheduler().runTaskTimer(this, this::keepUnlisted, 0L, 1L);
+                    }
+                    keepUnlisted();
+                    say("unlist " + a[3] + " listed=" + (player(a[1]) != null && player(a[2]) != null && player(a[1]).isListed(player(a[2]))));
                 }
                 case "perm" -> {
                     Player p = player(a[1]);
