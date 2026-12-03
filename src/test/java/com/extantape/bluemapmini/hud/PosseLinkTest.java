@@ -26,6 +26,11 @@ class PosseLinkTest {
         boolean mayReach(Player from, Player to);
     }
 
+    /** A look-alike whose check can answer something other than true or false, as a broken or odd Posse might. */
+    public interface LooseReachService {
+        Object inSharedCircle(Player viewer, Player to);
+    }
+
     /** A service whose chat check always says yes, so only the circles check can refuse. */
     private static ReachService circles(BiPredicate<Player, Player> answer) {
         return new ReachService() {
@@ -107,5 +112,23 @@ class PosseLinkTest {
             throw new UnsupportedOperationException("broken");
         })));
         assertThrows(IllegalStateException.class, () -> reach.test(viewer, friend));
+    }
+
+    @Test
+    void anAnswerThatIsNotAPlainYesIsANo() {
+        Plugin posse = plugin("0.11.3", true);
+        for (Object answer : new Object[] {null, "true", 1, Boolean.FALSE}) {
+            BiPredicate<Player, Player> reach = loose(posse, answer);
+            assertNotNull(reach, String.valueOf(answer));
+            assertFalse(reach.test(viewer, friend), "answered " + answer);
+        }
+        assertTrue(loose(posse, Boolean.TRUE).test(viewer, friend), "control: a plain yes still counts");
+    }
+
+    private static BiPredicate<Player, Player> loose(Plugin posse, Object answer) {
+        LooseReachService service = (viewer, to) -> answer;
+        ServicesManager services = Fakes.fake(ServicesManager.class, "services", Map.of("getRegistration", a ->
+                new RegisteredServiceProvider<>(LooseReachService.class, service, ServicePriority.Normal, posse)));
+        return PosseLink.find(plugins(posse), services, LooseReachService.class.getName());
     }
 }

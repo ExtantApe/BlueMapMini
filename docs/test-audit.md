@@ -2,6 +2,21 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-12-02: Player dots, the fail-closed paths left over from 0.5.3 (K908)
+
+No plugin code changed; the jar is still 0.5.3. Unit tests passed (114, one new). `test/live/posse.js` passed 53/53 on throwaway Paper 26.1.2, 26.2 and 26.3 with the real Posse 0.11.4 release jar, with one check skipped by design (below), and 53/53 on 26.3 with the real Posse 0.11.3 release jar. Each run also used the real Posse 0.11.2 release jar for the older-Posse check. The rest of the live suite wasn't rerun, because nothing it covers changed.
+
+| Promise | Covered by |
+| --- | --- |
+| An answer from Posse that isn't a plain yes (null, a string, a number, false) hides the dot | unit `PosseLinkTest.anAnswerThatIsNotAPlainYesIsANo`, with a plain yes as the control |
+| A real Posse without the circles-only check shows nobody, even to a circle-mate, and the console asks for an update once, naming nobody | live with Posse 0.11.2: two players in one circle get no dots either way, one console line with no names, `/hud show players` says why, and `world` brings the dot back (control). Closes the gap skipped on 2026-11-30 |
+| With Posse 0.11.4 and newer, disabling Posse while the server runs shuts it down, and no dot outside a circle goes out on the way | live with 0.11.4: the server exits by itself, every player is disconnected with Posse's message, and no map frame sent after the disable shows a dot for anyone outside the viewer's circle |
+| With Posse 0.11.3, disabling Posse while the server runs leaves no dots, a console warning and a line for the player | live with 0.11.3 (the same checks as 2026-11-30, now run only when Posse doesn't stop the server); unit `PlayerDotsTest.posseIsAskedAfreshEveryTimeSoDisablingItDropsTheDots` |
+
+- Skipped by design: with 0.11.4 the "Posse disabled mid-run: no dots" check can't run, because nobody is left on the server to be sent a map. The 0.11.3 run and the unit tests cover BlueMapMini's side of it.
+- Gap skipped: Posse with no circles set up allows every dot. That's Posse's rule for its circles check (live check "With no circles, Tester is sent all three dots"), and BlueMapMini can't tell an empty circle list from a deliberate one through Posse's API.
+- Still not covered live: a repeated or misplaced key and a broken `config.yml` (as on 2026-11-30). No real game client has been used.
+
 ## 2026-11-30: Player dots follow Posse (0.5.3)
 
 Fails closed, so it's always covered. The unit tests passed (113). The live checks in `test/live/posse.js` passed 46/46 with the real Posse 0.11.3 on 26.1.2, 26.2 and 26.3, and the rest of the live suite passed 341/341 on each, with the client font check skipped.
