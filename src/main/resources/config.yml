@@ -76,12 +76,13 @@ fullscreen:
   brightness: 0.75
 
 players:
-  # Who can be a dot on the map: world or posse.
-  #   world  anyone nearby in your world, subject to the settings below
+  # Who can be a dot on the map: world or posse. When Posse is installed, dots always follow Posse, whatever this
+  # says, and the console says so at startup.
+  #   world  anyone nearby in your world, subject to the settings below. Only on a server without Posse.
   #   posse  only players who share a Posse circle with you, or when either of you has posse.bypass. Being in the
-  #          same world doesn't count, so this is stricter than chat. With no circles set up in Posse, everyone
-  #          nearby is shown. Needs Posse 0.11.3 or newer. Nobody is shown while Posse is missing, older, disabled,
-  #          paused or failing.
+  #          same world doesn't count, so this is stricter than chat. With no circles set up in Posse, nobody is
+  #          shown, except to a player with posse.bypass. Needs Posse 0.12.0 or newer. Nobody is shown while Posse
+  #          is missing, older, disabled, paused or failing.
   # Any other value counts as posse, and so does a config.yml that can't be read. So does a key that looks like
   # audience but is misspelled or in the wrong section, or a setting written twice. The console says which.
   audience: world
@@ -138,16 +139,17 @@ share:
   # /hud share sends a player's coordinates to people they choose. Nothing is ever shared automatically.
   # Who they can send to:
   #   off          nobody, sharing is off (the default)
-  #   posse        whoever Posse's player groups allow, the same as chat. Needs Posse 0.11.0 or newer; without it,
+  #   posse        whoever Posse's player groups allow, the same as chat. Needs Posse 0.12.0 or newer; without it,
   #                sharing stays off and the console says why
   #   posse-world-group  players in the same world group (its _nether and _the_end count) whom Posse's groups
-  #                also allow. Needs Posse 0.11.0 or newer, like posse
+  #                also allow. Needs Posse 0.12.0 or newer, like posse
   #   world        players in the same world
   #   world-group  players in the same world, counting its _nether and _the_end as the same world
   #   server       anyone online
   # Any plugin that listens to the share event can still narrow a share. Players who turned shares off
   # (/hud hide shares) or lack bluemapmini.share.receive are never offered. An unknown value counts as off.
-  # A Posse older than 0.11.0 turns sharing off in every mode.
+  # With Posse installed and no circles set up in it, sharing is off in every mode. A Posse older than 0.12.0, or
+  # one that isn't answering, also turns sharing off in every mode.
   audience: "off"
   # Seconds a player waits between shares, so it can't be used to spam.
   cooldown-seconds: 30

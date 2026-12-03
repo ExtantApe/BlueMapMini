@@ -6,6 +6,7 @@ import com.extantape.bluemapmini.config.HudConfig;
 import com.extantape.bluemapmini.hud.FrameBuilder;
 import com.extantape.bluemapmini.hud.HudManager;
 import com.extantape.bluemapmini.hud.HudSession;
+import com.extantape.bluemapmini.hud.PlayerDots;
 import com.extantape.bluemapmini.markers.MarkerService;
 import com.extantape.bluemapmini.pack.PackBuilder;
 import com.extantape.bluemapmini.pack.PackService;
@@ -146,11 +147,14 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** Says why there are no player dots, when it's because Posse can't be asked. */
+    /** Says why there are no player dots, when it's because Posse can't be asked or has no circles. Names nobody. */
     public void explainIfNoDots(Player player) {
         if (!hud.session(player).settings().showPlayers || !Perms.has(player, "bluemapmini.seeplayers")) return;
-        if (!hud.dots().offForWantOfPosse()) return;
-        player.sendMessage(Component.text("Other players aren't shown on the map right now, because the server's player group rules aren't answering.", NamedTextColor.YELLOW));
+        if (hud.dots().offForWantOfPosse()) {
+            player.sendMessage(Component.text("Other players aren't shown on the map right now, because the server's player group rules aren't answering.", NamedTextColor.YELLOW));
+        } else if (hud.dots().offForNoCircles(player)) {
+            player.sendMessage(Component.text("Other players aren't shown on the map, because this server hasn't set up player circles.", NamedTextColor.YELLOW));
+        }
     }
 
     /** Says why nothing appeared, because otherwise a missing map looks like a broken command. */
@@ -309,13 +313,12 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         hud.dotAudience(dotRule.audience());
     }
 
-    /** Says who can be a dot, and warns about a bad setting or a Posse that can't be asked. */
+    /** Says who can be a dot and why, in one line that names no player, and warns about a bad setting or a Posse that can't be asked. */
     private void logDotAudience() {
         if (dotRule.problem() != null) getLogger().warning(dotRule.problem());
-        getLogger().info("Player dots: " + (dotRule.audience() == DotRule.Audience.WORLD
-                ? "everyone nearby in the same world."
-                : "only players Posse's circles allow."));
-        hud.dots().warnIfOff();
+        PlayerDots dots = hud.dots();
+        getLogger().info(DotRule.startupLine(dotRule.audience(), dots.posseInstalled(), dots.circlesSetUp()));
+        dots.warnIfOff();
     }
 
     /** Says who coordinates can be shared with, and warns about a bad setting. Also run after a reload. */

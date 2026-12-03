@@ -1,10 +1,11 @@
-// BlueMapMini with the real Posse (0.11.3 or newer): shares follow chat, and with players.audience: posse, player
-// dots follow circles only, so two players in different circles never see each other's dots, even in a shared world.
-// Without Posse, sharing is off and there are no dots, never an unfiltered list, and a server without chat rules can
-// choose another audience, such as server or world. Dots are read from the map each bot is actually sent.
+// BlueMapMini with the real Posse (0.12.0 or newer): shares follow chat, and player dots follow circles only, so two
+// players in different circles never see each other's dots, even in a shared world. With Posse installed, dots follow
+// Posse whatever players.audience says, world included (K998). With no circles set up, nobody gets a dot or may share,
+// except that a viewer with posse.bypass still sees dots. Without Posse, sharing is off and there are no dots under
+// posse, never an unfiltered list, and world or server work as before. Dots are read from the map each bot is sent.
 // From Posse 0.11.4, disabling Posse while the server runs shuts the server down; that path is checked instead of the
-// dots, since nobody is left to be sent any. With an older Posse jar as well (0.11.0 to 0.11.2, no circles-only
-// check), it checks that nobody is a dot and the console asks for an update once, naming nobody.
+// dots, since nobody is left to be sent any. With an older Posse jar as well (0.11.x, which can't say whether circles
+// are set up), it checks that nobody is a dot and the console asks for an update once, naming nobody.
 // Usage: node posse.js <dir> <jar> <port> <posseJar> [olderPosseJar], <dir> and <jar> relative to the work folder.
 const { Server, Bot, Pack, gridOf, iconCell, decodeFrame, check, skip, section, summary, sleep, until } = require('./lib.js');
 const fs = require('fs');
@@ -31,6 +32,8 @@ const heard = (bot, from) => bot.chat.slice(from).some((m) => /shared where they
 const SPOTS = { Tester: [0, 0], Alex: [8, 0], Blair: [-8, 0], Casey: [0, 8] };
 const PLAYER_ICON = 16;
 const OFF_WARNING = /Player dots are off: players\.audience follows Posse, and Posse isn't answering/;
+const LACKS = /this Posse can't say whether circles are set up\. Update Posse to 0\.12\.0 or newer/;
+const SHARE_ANSWER = /Sent your coordinates|off on this server|can receive|can't share/;
 
 async function gather(bots) {
   for (const n of Object.keys(bots)) { s.cmd(`tp ${n} ${SPOTS[n][0]} 120 ${SPOTS[n][1]} 180 0`); await sleep(100); }
@@ -130,9 +133,9 @@ async function joinAll(names) {
     fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), SHARE_CONFIG);
     s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse', 'share.cooldown-seconds': 0 });
     await s.start(); await sleep(4000);
-    check('The log says dots follow Posse, with no warning', /Player dots: only players Posse's circles allow\./.test(s.log) && !OFF_WARNING.test(s.log));
+    check('The log says dots follow Posse, with no warning', /Player dots: only players who share a Posse circle \(Posse is installed and players\.audience follows Posse\)\.$/m.test(s.log) && !OFF_WARNING.test(s.log), (s.log.match(/Player dots: .*/) || [])[0]);
     const posseVersion = (s.log.match(/Enabling Posse v(\S+)/) || [])[1];
-    check('The real Posse jar is running, with the circles-only check', !!posseVersion && !/has no circles-only check/.test(s.log), posseVersion);
+    check('The real Posse jar is running, and can say whether circles are set up', !!posseVersion && !LACKS.test(s.log), posseVersion);
     check('Posse found BlueMapMini\'s share event', /BlueMapMini found: coordinate shares follow the same rules as chat/.test(s.log));
     bots = await joinAll(['Tester', 'Alex', 'Blair', 'Casey']);
     await giveCircles();
@@ -215,16 +218,27 @@ async function joinAll(names) {
     bots.Tester.say('/map'); await sleep(800);
     await checkDots('The fullscreen map has the same one dot', bots.Tester, (d) => d.length === 1 && d[0].east > 0, 3);
     bots.Tester.say('/map'); await sleep(800);
-    // The control: with world, the other filters hide nobody here, so it's the Posse rule that did.
-    await reloadWith({ 'players.audience': 'world' });
-    await checkDots('Control: with world, Tester is sent all three dots', bots.Tester, count(3));
-    let badMark = await reloadWith({ 'players.audience': 'everyone' });
+    // The control: with posse.bypass, the other filters hide nobody here, so it's the Posse rule that did.
+    s.cmd('bmt perm Tester posse.bypass true'); await sleep(800);
+    await checkDots('Control: with posse.bypass, Tester is sent all three dots', bots.Tester, count(3));
+    s.cmd('bmt perm Tester posse.bypass false'); await sleep(800);
+    await checkDots('Without it, one dot again', bots.Tester, onlyTheEastOne);
+    // K998: world doesn't open the map up while Posse is installed.
+    let badMark = await reloadWith({ 'players.audience': 'world' });
+    const worldLine = s.since(badMark).split('\n').find((l) => /Player dots: /.test(l)) || '';
+    check('world with Posse installed: the log says dots follow Posse anyway, and why',
+      /Player dots: only players who share a Posse circle \(Posse is installed, so dots follow Posse whatever players\.audience says\)/.test(worldLine), worldLine);
+    check('and the line names no player', !/Tester|Alex|Blair|Casey/.test(worldLine));
+    await checkDots('world with Posse installed: Tester is still sent only the circle-mate', bots.Tester, onlyTheEastOne);
+    await checkDots('and another circle is still sent no dots', bots.Blair, none);
+    await checkDots('and a player with no circle is still sent no dots', bots.Casey, none);
+    badMark = await reloadWith({ 'players.audience': 'everyone' });
     check('A bad value is reported', /players\.audience isn't world or posse, so player dots follow Posse/.test(s.since(badMark)));
     await checkDots('and counts as posse', bots.Tester, onlyTheEastOne);
     await reloadWith({ 'players.audience': 'posse' });
     await checkDots('Back on posse, one dot', bots.Tester, onlyTheEastOne);
 
-    // A mistyped key, as an owner might leave it. Both forms must count as posse, even though they say world.
+    // A mistyped key, as an owner might leave it. Both forms must be reported and count as posse.
     const configFile = s.path('plugins', 'BlueMapMini', 'config.yml');
     const goodConfig = fs.readFileSync(configFile, 'utf8');
     const audienceLine = /^( +)audience: "posse"$/m;
@@ -256,7 +270,7 @@ async function joinAll(names) {
     await checkDots('Without posse.bypass again, Casey is sent no dots', bots.Casey, none);
     await checkDots('and Tester is back to one', bots.Tester, onlyTheEastOne);
 
-    // No circles set up in Posse: its rules are off, so every dot shows.
+    // No circles set up in Posse (K998): nobody gets a dot or may share, except that posse.bypass still sees.
     const posseConfig = s.path('plugins', 'Posse', 'config.yml');
     const posseReload = async (text) => {
       fs.writeFileSync(posseConfig, text);
@@ -266,8 +280,37 @@ async function joinAll(names) {
       return s.since(from);
     };
     check('Posse reloads with no circles', /No circles are set up/.test(await posseReload('circles: []\n')));
-    await checkDots('With no circles, Tester is sent all three dots', bots.Tester, count(3));
-    await checkDots('and so is another player', bots.Blair, count(3));
+    await checkDots('With no circles, Tester is sent no dots', bots.Tester, none);
+    await checkDots('and nor is anyone else', bots.Alex, none);
+    await checkDots('or another player', bots.Blair, none);
+    const noCirclesTold = await say(bots.Tester, '/hud show players', /aren't shown on the map/);
+    check('/hud show players says circles aren\'t set up, naming nobody',
+      /because this server hasn't set up player circles/.test(noCirclesTold || '') && !/Alex|Blair|Casey/.test(noCirclesTold || ''), noCirclesTold);
+    badMark = await reloadWith({});
+    const noCirclesLine = s.since(badMark).split('\n').find((l) => /Player dots: /.test(l)) || '';
+    check('The BlueMapMini log says nobody gets a dot, naming nobody',
+      /Posse has no circles set up, or is paused, so nobody gets a dot/.test(noCirclesLine) && !/Tester|Alex|Blair|Casey/.test(noCirclesLine), noCirclesLine);
+    const noCirclesShareMark = s.mark();
+    for (const mode of ['posse', 'world', 'server']) {
+      await reloadWith({ 'share.audience': mode });
+      const froms = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
+      const refused = await say(bots.Tester, '/hud share everyone', SHARE_ANSWER);
+      await sleep(600);
+      check(`With no circles, share.audience ${mode}: the share is refused, naming nobody`,
+        /Sharing coordinates is off on this server until player circles are set up/.test(refused || '') && !/Alex|Blair|Casey/.test(refused || ''), refused);
+      check(`and nobody receives it (${mode})`, !Object.entries(bots).some(([n, b]) => n !== 'Tester' && heard(b, froms[n])));
+    }
+    // The same console warning is logged at most once a minute, so it's checked once for the three modes.
+    const whyLines = s.since(noCirclesShareMark).split('\n').filter((l) => /Coordinate sharing is off: Posse is installed and has no circles set up/.test(l));
+    check('The log says why sharing is off, once a minute, naming nobody', whyLines.length === 1 && !/Tester|Alex|Blair|Casey/.test(whyLines[0]), whyLines.length);
+    await reloadWith({ 'share.audience': 'posse' });
+    s.cmd('bmt perm Casey posse.bypass true');
+    await sleep(800);
+    await checkDots('With no circles, posse.bypass still sees all three dots', bots.Casey, count(3));
+    await checkDots('but the bypass holder is not shown to others', bots.Tester, none);
+    s.cmd('bmt perm Casey posse.bypass false');
+    await sleep(800);
+    await checkDots('Without posse.bypass again, Casey is sent no dots', bots.Casey, none);
     check('Posse reloads with the circles back', /Chat rules are on/.test(await posseReload(DOTS_CONFIG)));
     await checkDots('With circles back, one dot again', bots.Tester, onlyTheEastOne);
     await checkDots('and none for the other circle', bots.Blair, none);
@@ -335,7 +378,7 @@ async function joinAll(names) {
 
     // A Posse that started paused refuses joins without posse.bypass, so both bots are given it as they log in, on
     // this throwaway server. Its circles check still says no to everyone, bypass included.
-    section('Posse paused by a broken config.yml, players.audience: posse: no dots, even with posse.bypass');
+    section('Posse paused by a broken config.yml: no dots, even with posse.bypass, whatever players.audience says');
     fs.copyFileSync(newJar, installed);
     fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), 'circles: [red, blue\n');
     s.setConfig({ 'players.audience': 'posse' });
@@ -345,34 +388,38 @@ async function joinAll(names) {
     await gather(bots);
     await checkDots('Tester is sent a map with no dots', bots.Tester, none);
     await reloadWith({ 'players.audience': 'world' });
-    await checkDots('Control: with world, Tester is sent the dot', bots.Tester, count(1));
+    await checkDots('and still none with world, since Posse is installed', bots.Tester, none);
     for (const b of Object.values(bots)) await b.cleanQuit();
     await s.stop();
 
-    // A Posse from before the circles-only check. Tester and Alex share a circle, so a dot here would mean the
+    // A Posse from before circlesSetUp. Tester and Alex share a circle, so a dot here would mean the
     // missing check was taken for a yes, or chat's check was used instead.
-    section('An older Posse without the circles-only check, players.audience: posse: no dots');
+    section('An older Posse that can\'t say whether circles are set up: no dots, whatever players.audience says');
     if (!oldJar) {
-      skip('An older Posse means no dots', 'set BMM_POSSE_OLD_JAR to a Posse 0.11.0 to 0.11.2 jar');
+      skip('An older Posse means no dots', 'set BMM_POSSE_OLD_JAR to a Posse 0.11.x jar');
     } else {
       fs.copyFileSync(oldJar, installed);
       fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), DOTS_CONFIG);
       s.setConfig({ 'players.audience': 'posse' });
       await s.start(); await sleep(4000);
       const oldVersion = (s.log.match(/Enabling Posse v(\S+)/) || [])[1];
-      check('The older Posse jar is running', !!oldVersion && !/^0\.11\.([3-9]|\d\d)|^0\.(1[2-9])|^[1-9]/.test(oldVersion), oldVersion);
+      check('The older Posse jar is running', /^0\.11\./.test(oldVersion || ''), oldVersion);
       bots = await joinAll(['Tester', 'Alex']);
       await giveCircles();
       await gather(bots);
       await checkDots('Two players in the same circle are sent no dots', bots.Tester, none);
       await checkDots('either way', bots.Alex, none);
-      const lacks = s.log.split('\n').filter((l) => /has no circles-only check\. Update Posse to 0\.11\.3 or newer/.test(l));
+      const lacks = s.log.split('\n').filter((l) => LACKS.test(l));
       check('The console asks for a Posse update, once', lacks.length === 1, lacks.length);
       check('and names nobody', lacks.every((l) => !/Tester|Alex/.test(l)));
       const told = await say(bots.Tester, '/hud show players', /Other players aren't shown on the map right now/);
       check('and /hud show players says why there are none', !!told);
       await reloadWith({ 'players.audience': 'world' });
-      await checkDots('Control: with world, Tester is sent the dot', bots.Tester, count(1));
+      await checkDots('and still none with world, since Posse is installed', bots.Tester, none);
+      const from = bots.Alex.chat.length;
+      const refused = await say(bots.Tester, '/hud share everyone', SHARE_ANSWER);
+      await sleep(600);
+      check('A share is refused too', /Sharing coordinates is off on this server for now/.test(refused || '') && !heard(bots.Alex, from), refused);
       for (const b of Object.values(bots)) await b.cleanQuit();
       await s.stop();
     }

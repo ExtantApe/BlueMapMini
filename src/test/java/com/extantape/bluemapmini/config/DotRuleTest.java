@@ -168,4 +168,58 @@ class DotRuleTest {
             assertEquals(POSSE, DotRule.parse(text.replace("\n  audience: world\n", "\n  audience: posse\n")).audience());
         }
     }
+
+    // ---- K998: with Posse installed, dots follow Posse whatever the file says ----
+
+    @Test
+    void theEffectiveModeTable() {
+        // file says, Posse installed, effective
+        Object[][] table = {
+                {WORLD, false, WORLD},
+                {POSSE, false, POSSE},
+                {WORLD, true, POSSE},
+                {POSSE, true, POSSE},
+        };
+        for (Object[] row : table) {
+            assertEquals(row[2], DotRule.effective((DotRule.Audience) row[0], (boolean) row[1]),
+                    row[0] + " with Posse installed " + row[1]);
+        }
+    }
+
+    @Test
+    void aMissingOrBadSettingWithPosseInstalledIsPosse() {
+        for (String text : new String[] {"", "players:\n  radius: 64\n", "players:\n  audience: everyone\n",
+                "players:\n  audience: world\n"}) {
+            assertEquals(POSSE, DotRule.effective(DotRule.parse(text).audience(), true), text);
+        }
+    }
+
+    @Test
+    void theStartupLineNamesTheModeAndWhy() {
+        assertEquals("Player dots: everyone nearby in the same world (Posse isn't installed, and players.audience is"
+                + " world or not set).", DotRule.startupLine(WORLD, false, null));
+        assertEquals("Player dots: only players who share a Posse circle (Posse is installed, so dots follow Posse"
+                + " whatever players.audience says).", DotRule.startupLine(WORLD, true, true));
+        assertEquals("Player dots: only players who share a Posse circle (Posse is installed and players.audience"
+                + " follows Posse). Posse has no circles set up, or is paused, so nobody gets a dot. Players with posse.bypass"
+                + " still see whoever Posse allows.",
+                DotRule.startupLine(POSSE, true, false));
+        assertTrue(DotRule.startupLine(POSSE, true, null).endsWith("Posse can't be asked right now, so nobody gets a dot."));
+        assertTrue(DotRule.startupLine(POSSE, false, null).contains("Posse isn't installed, so nobody gets a dot"));
+    }
+
+    @Test
+    void theStartupLineNamesNoPlayer() {
+        for (DotRule.Audience file : DotRule.Audience.values()) {
+            for (boolean installed : new boolean[] {true, false}) {
+                for (Boolean setUp : new Boolean[] {true, false, null}) {
+                    String line = DotRule.startupLine(file, installed, setUp);
+                    assertFalse(line.isBlank());
+                    assertFalse(line.contains("\n"), "one line");
+                    // Built only from fixed wording: nothing in it can be a player's name or a UUID.
+                    assertFalse(line.matches(".*[0-9a-f]{8}-[0-9a-f]{4}.*"), line);
+                }
+            }
+        }
+    }
 }

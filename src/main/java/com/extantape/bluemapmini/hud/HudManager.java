@@ -70,10 +70,11 @@ public final class HudManager {
         this.plugin = plugin;
         this.packs = packs;
         this.dots = new PlayerDots(() -> PosseLink.find(Bukkit.getPluginManager(), Bukkit.getServicesManager()),
+                () -> Bukkit.getPluginManager().getPlugin("Posse") != null,
                 plugin.getLogger()::warning, System::currentTimeMillis);
     }
 
-    /** Sets who may be a dot, from players.audience. */
+    /** Sets what players.audience says. With Posse installed, dots follow Posse whatever it says. */
     public void dotAudience(DotRule.Audience audience) {
         dots.audience(audience);
     }

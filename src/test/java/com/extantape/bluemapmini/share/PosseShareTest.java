@@ -78,7 +78,16 @@ class PosseShareTest {
     }
 
     private static PosseShareLink.Reach reach(Predicate<Player> speak, BiPredicate<Player, Player> reach) {
+        return reach(speak, reach, true);
+    }
+
+    private static PosseShareLink.Reach reach(Predicate<Player> speak, BiPredicate<Player, Player> reach, boolean circlesSetUp) {
         return new PosseShareLink.Reach() {
+            @Override
+            public boolean circlesSetUp() {
+                return circlesSetUp;
+            }
+
             @Override
             public boolean maySpeak(Player sender) {
                 return speak.test(sender);
@@ -101,6 +110,11 @@ class PosseShareTest {
     /** Posse's service as BlueMapMini finds it, with each answer given. */
     private static ReachService service(Predicate<Player> speak, BiPredicate<Player, Player> reach) {
         return new ReachService() {
+            @Override
+            public boolean circlesSetUp() {
+                return true;
+            }
+
             @Override
             public boolean mayReach(Player from, Player to) {
                 return reach.test(from, to);
@@ -126,6 +140,8 @@ class PosseShareTest {
     /** A look-alike whose checks answer something other than true or false, as a broken Posse might. */
     public interface LooseService {
         Object maySpeak(Player player);
+
+        Object circlesSetUp();
 
         Object mayReach(Player from, Player to);
     }
@@ -194,6 +210,7 @@ class PosseShareTest {
         for (Object answer : new Object[] {null, "true", 1, Boolean.FALSE}) {
             LooseService loose = new LooseService() {
                 public Object maySpeak(Player player) { return answer; }
+                public Object circlesSetUp() { return answer; }
                 public Object mayReach(Player from, Player to) { return answer; }
             };
             PosseShareLink.Reach found = PosseShareLink.find(plugins(posse),
@@ -210,7 +227,7 @@ class PosseShareTest {
     void posseModesRefuseWhenPosseCannotBeAskedAndSayWhyNamingNobody() {
         for (ShareAudience mode : new ShareAudience[] {ShareAudience.POSSE, ShareAudience.POSSE_WORLD_GROUP}) {
             List<String> logged = new ArrayList<>();
-            String why = ShareService.refusal(mode, true, null, null, tester.player, logged::add);
+            String why = ShareService.refusal(mode, true, null, false, null, tester.player, logged::add);
             assertEquals(ShareService.OFF_FOR_NOW, why, mode.key);
             assertEquals(List.of(ShareService.POSSE_UNAVAILABLE), logged, "the admin is told why");
             for (String name : new String[] {"Tester", "Alex", "Blair", "Casey"}) {
@@ -222,23 +239,126 @@ class PosseShareTest {
     @Test
     void aFailingSpeakCheckRefusesAndANoIsTheSendersOwnRefusal() {
         List<String> logged = new ArrayList<>();
-        assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(ShareAudience.POSSE, true, null, failing(), tester.player, logged::add));
+        assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(ShareAudience.POSSE, true, null, false, failing(), tester.player, logged::add));
         assertEquals(List.of(ShareService.POSSE_UNAVAILABLE), logged);
-        assertEquals(ShareService.NOT_HERE, ShareService.refusal(ShareAudience.POSSE, true, null,
+        assertEquals(ShareService.NOT_HERE, ShareService.refusal(ShareAudience.POSSE, true, null, false,
                 reach(p -> false, (a, b) -> true), tester.player, s -> fail("nothing for the admin")));
-        assertNull(ShareService.refusal(ShareAudience.POSSE, true, null, circle(), tester.player, s -> fail("nothing to log")));
+        assertNull(ShareService.refusal(ShareAudience.POSSE, true, null, false, circle(), tester.player, s -> fail("nothing to log")));
     }
 
     @Test
     void anOlderPosseRefusesInEveryModeAndOtherModesNeedNoPosse() {
         for (ShareAudience mode : new ShareAudience[] {ShareAudience.POSSE, ShareAudience.WORLD, ShareAudience.SERVER}) {
             List<String> logged = new ArrayList<>();
-            assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(mode, true, "older", circle(), tester.player, logged::add));
+            assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(mode, true, "older", false, circle(), tester.player, logged::add));
             assertEquals(List.of("older"), logged);
         }
-        assertNull(ShareService.refusal(ShareAudience.SERVER, true, null, null, tester.player, s -> fail()));
-        assertNotNull(ShareService.refusal(ShareAudience.OFF, true, null, circle(), tester.player, s -> fail()));
-        assertNotNull(ShareService.refusal(ShareAudience.POSSE, false, null, circle(), tester.player, s -> fail()), "no send permission");
+        assertNull(ShareService.refusal(ShareAudience.SERVER, true, null, false, null, tester.player, s -> fail()));
+        assertNotNull(ShareService.refusal(ShareAudience.OFF, true, null, false, circle(), tester.player, s -> fail()));
+        assertNotNull(ShareService.refusal(ShareAudience.POSSE, false, null, false, circle(), tester.player, s -> fail()), "no send permission");
+    }
+
+    // ---- K998: no circles means no shares ----
+
+    private static final ShareAudience[] EVERY_SHARING_MODE = {ShareAudience.POSSE, ShareAudience.POSSE_WORLD_GROUP,
+            ShareAudience.WORLD, ShareAudience.WORLD_GROUP, ShareAudience.SERVER};
+
+    private static void namesNobody(String... lines) {
+        for (String line : lines) {
+            for (String name : new String[] {"Tester", "Alex", "Blair", "Casey"}) assertFalse(line.contains(name), line);
+        }
+    }
+
+    @Test
+    void withPosseInstalledAndNoCirclesEveryModeRefusesNamingNobody() {
+        PosseShareLink.Reach noCircles = reach(p -> true, (a, b) -> true, false);
+        for (ShareAudience mode : EVERY_SHARING_MODE) {
+            List<String> logged = new ArrayList<>();
+            String why = ShareService.refusal(mode, true, null, true, noCircles, tester.player, logged::add);
+            assertEquals(ShareService.NO_CIRCLES, why, mode.key);
+            assertEquals(List.of(ShareService.NO_CIRCLES_LOG), logged, "the admin is told why");
+            namesNobody(why, logged.getFirst());
+        }
+    }
+
+    @Test
+    void posseModesRefuseWithNoCirclesEvenIfPosseLooksUninstalled() {
+        PosseShareLink.Reach noCircles = reach(p -> true, (a, b) -> true, false);
+        for (ShareAudience mode : new ShareAudience[] {ShareAudience.POSSE, ShareAudience.POSSE_WORLD_GROUP}) {
+            assertEquals(ShareService.NO_CIRCLES, ShareService.refusal(mode, true, null, false, noCircles, tester.player, s -> {}));
+        }
+    }
+
+    @Test
+    void withPosseInstalledButNotAnsweringOrTooOldEveryModeRefuses() {
+        for (ShareAudience mode : EVERY_SHARING_MODE) {
+            List<String> logged = new ArrayList<>();
+            assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(mode, true, null, true, null, tester.player, logged::add), mode.key);
+            assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(mode, true, null, true, PosseShareLink.TOO_OLD, tester.player, logged::add), mode.key);
+            assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(mode, true, null, true, failing(), tester.player, logged::add), mode.key);
+            assertEquals(List.of(ShareService.POSSE_UNAVAILABLE, ShareService.OLD_POSSE, ShareService.POSSE_UNAVAILABLE), logged);
+            namesNobody(logged.toArray(String[]::new));
+        }
+    }
+
+    @Test
+    void aFailingCirclesCheckRefusesAndIsNeverAYes() {
+        PosseShareLink.Reach broken = new PosseShareLink.Reach() {
+            public boolean maySpeak(Player sender) { return true; }
+            public boolean mayReach(Player from, Player to) { return true; }
+            public boolean circlesSetUp() { throw new IllegalStateException("Posse's circlesSetUp check failed"); }
+        };
+        for (ShareAudience mode : EVERY_SHARING_MODE) {
+            assertEquals(ShareService.OFF_FOR_NOW, ShareService.refusal(mode, true, null, true, broken, tester.player, s -> {}));
+        }
+    }
+
+    @Test
+    void withCirclesSetUpSharingWorksAsBeforeAndAPausedPosseIsTheSendersOwnRefusal() {
+        for (ShareAudience mode : EVERY_SHARING_MODE) {
+            assertNull(ShareService.refusal(mode, true, null, true, circle(), tester.player, s -> fail("nothing to log")), mode.key);
+            // A paused Posse says no to maySpeak, and no to circlesSetUp.
+            assertEquals(ShareService.NOT_HERE, ShareService.refusal(mode, true, null, true,
+                    reach(p -> false, (a, b) -> false, false), tester.player, s -> {}), mode.key);
+        }
+    }
+
+    @Test
+    void withoutPosseTheOtherModesNeedNothingFromIt() {
+        for (ShareAudience mode : new ShareAudience[] {ShareAudience.WORLD, ShareAudience.WORLD_GROUP, ShareAudience.SERVER}) {
+            assertNull(ShareService.refusal(mode, true, null, false, null, tester.player, s -> fail()), mode.key);
+        }
+    }
+
+    @Test
+    void aPosseWithoutTheCirclesQuestionIsMarkedTooOld() {
+        Plugin posse = posse("0.11.4", true);
+        assertSame(PosseShareLink.TOO_OLD, PosseShareLink.find(plugins(posse),
+                Fakes.fake(ServicesManager.class, "services", Map.of()), NoCirclesQuestionService.class.getName()));
+        assertFalse(PosseShareLink.TOO_OLD.circlesSetUp());
+        assertFalse(PosseShareLink.TOO_OLD.maySpeak(tester.player));
+        assertFalse(PosseShareLink.TOO_OLD.mayReach(tester.player, alex.player));
+    }
+
+    @Test
+    void posseSaysWhetherCirclesAreSetUp() {
+        Plugin posse = posse("0.12.0", true);
+        for (boolean setUp : new boolean[] {true, false}) {
+            ReachService service = new ReachService() {
+                public boolean mayReach(Player from, Player to) { return true; }
+                public boolean maySpeak(Player player) { return true; }
+                public boolean inSharedCircle(Player viewer, Player to) { throw new AssertionError(); }
+                public boolean circlesSetUp() { return setUp; }
+            };
+            assertEquals(setUp, PosseShareLink.find(plugins(posse), services(ReachService.class, posse, service)).circlesSetUp());
+        }
+    }
+
+    /** The interface as Posse 0.11.x had it: chat checks, but no way to ask whether circles are set up. */
+    public interface NoCirclesQuestionService {
+        boolean maySpeak(Player player);
+
+        boolean mayReach(Player from, Player to);
     }
 
     // ---- Who is offered ----

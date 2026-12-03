@@ -26,16 +26,59 @@ import java.util.Set;
  * {@code posse} means what it says. A key that looks like the setting, misspelled or in the wrong place, means
  * {@code posse} whatever else the file says, and so does every other case of doubt. Any other unknown key under
  * players is only warned about.
+ * <p>
+ * What the file says is only half of it. When Posse is installed, dots follow Posse whatever the file says (K998), so
+ * {@code world} applies only on a server without Posse. See {@link #effective}.
  *
- * @param audience who may be a dot
+ * @param audience who may be a dot, as the file says
  * @param problem  what to warn the log about, or null
  */
 public record DotRule(Audience audience, String problem) {
     public enum Audience {
-        /** Anyone nearby in the viewer's world, subject to the other players settings. */
+        /** Anyone nearby in the viewer's world, subject to the other players settings. Only without Posse installed. */
         WORLD,
-        /** Only players Posse's circles-only check allows. Nobody while Posse is missing, too old, paused or failing. */
+        /**
+         * Only players Posse's circles-only check allows, and nobody at all while Posse has no circles, except for a
+         * viewer with posse.bypass. Nobody while Posse is missing, too old, paused or failing.
+         */
         POSSE
+    }
+
+    /**
+     * Who may be a dot on this server: {@code posse} whenever Posse is installed, in any state, whatever the file says
+     * (owner, 2026-12-02: "Make sure no one can see anything they don't have access to"). Without Posse, the file
+     * decides.
+     */
+    public static Audience effective(Audience fromFile, boolean posseInstalled) {
+        return posseInstalled ? Audience.POSSE : fromFile;
+    }
+
+    /** Why {@link #effective} gave its answer, for the startup line. Names no player. */
+    public static String why(Audience fromFile, boolean posseInstalled) {
+        if (posseInstalled) {
+            return fromFile == Audience.WORLD
+                    ? "Posse is installed, so dots follow Posse whatever players.audience says"
+                    : "Posse is installed and players.audience follows Posse";
+        }
+        return fromFile == Audience.WORLD
+                ? "Posse isn't installed, and players.audience is world or not set"
+                : "players.audience follows Posse, and Posse isn't installed, so nobody gets a dot";
+    }
+
+    /**
+     * The startup line for player dots: the mode in effect and why. {@code circlesSetUp} is null when Posse can't be
+     * asked. Names no player.
+     */
+    public static String startupLine(Audience fromFile, boolean posseInstalled, Boolean circlesSetUp) {
+        Audience effective = effective(fromFile, posseInstalled);
+        String why = why(fromFile, posseInstalled);
+        if (effective == Audience.WORLD) return "Player dots: everyone nearby in the same world (" + why + ").";
+        String circles = !posseInstalled ? ""
+                : circlesSetUp == null ? " Posse can't be asked right now, so nobody gets a dot."
+                : circlesSetUp ? ""
+                : " Posse has no circles set up, or is paused, so nobody gets a dot. Players with posse.bypass still see whoever"
+                        + " Posse allows.";
+        return "Player dots: only players who share a Posse circle (" + why + ")." + circles;
     }
 
     private static final String PATH = "players.audience";

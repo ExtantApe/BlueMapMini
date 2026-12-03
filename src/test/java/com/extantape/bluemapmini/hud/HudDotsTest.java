@@ -40,7 +40,11 @@ class HudDotsTest {
     }
 
     private int[] sent(BiPredicate<Player, Player> posse, Predicate<Player> hiddenOnWebMap, Player... others) {
-        PlayerDots dots = new PlayerDots(() -> posse, line -> {}, () -> 0);
+        return sent(posse == null ? null : PlayerDotsTest.circles(true, posse), hiddenOnWebMap, others);
+    }
+
+    private int[] sent(PosseCircles posse, Predicate<Player> hiddenOnWebMap, Player... others) {
+        PlayerDots dots = new PlayerDots(() -> posse, () -> true, p -> false, line -> {}, () -> 0);
         dots.audience(DotRule.Audience.POSSE);
         List<Player> nearby = new ArrayList<>(List.of(others));
         nearby.add(viewer);
@@ -54,11 +58,16 @@ class HudDotsTest {
 
     @Test
     void noPosseAnOldPosseOrAFailingCheckSendsNoPositions() {
-        assertArrayEquals(new int[0], sent(null, p -> false, friend, stranger));
-        assertArrayEquals(new int[0], sent(PlayerDots.NO_CIRCLES_CHECK, p -> false, friend, stranger));
+        assertArrayEquals(new int[0], sent((PosseCircles) null, p -> false, friend, stranger));
+        assertArrayEquals(new int[0], sent(PosseCircles.TOO_OLD, p -> false, friend, stranger));
         assertArrayEquals(new int[0], sent((a, b) -> {
             throw new IllegalStateException("broken");
         }, p -> false, friend, stranger));
+    }
+
+    @Test
+    void noCirclesSendsNoPositions() {
+        assertArrayEquals(new int[0], sent(PlayerDotsTest.circles(false, (a, b) -> true), p -> false, friend, stranger));
     }
 
     @Test

@@ -42,6 +42,12 @@ public final class ShareService {
     static final String NOT_HERE = "You can't share your coordinates where you are right now.";
     static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: share.audience follows Posse, and Posse's "
             + "reach check couldn't be used. Check that Posse is running and up to date.";
+    /** Shown when Posse has no circles set up. Names nobody (K998). */
+    static final String NO_CIRCLES = "Sharing coordinates is off on this server until player circles are set up.";
+    static final String NO_CIRCLES_LOG = "Coordinate sharing is off: Posse is installed and has no circles set up, so "
+            + "nobody may share. Set up circles in Posse to turn sharing on.";
+    static final String OLD_POSSE = "Coordinate sharing is off: this Posse can't say whether circles are set up. "
+            + "Update Posse to 0.12.0 or newer.";
     static final long WARN_EVERY_MILLIS = 60_000;
 
     private final BlueMapMiniPlugin plugin;
@@ -109,23 +115,35 @@ public final class ShareService {
 
     /**
      * Why the sender can't share for a reason that has nothing to do with anyone else, or null. Covers everything but
-     * the cooldown. {@code olderPosse} is {@link #posseGuard}'s answer. {@code log} is told what the admin should know.
+     * the cooldown. {@code olderPosse} is {@link #posseGuard}'s answer. {@code posseInstalled} is whether a plugin
+     * called Posse is installed, in any state: then Posse must be answering and have circles set up, whatever
+     * share.audience says (K998, owner 2026-12-02: shares refuse when no circles are set up). {@code log} is told what
+     * the admin should know.
      */
     static String refusal(HudConfig.ShareAudience audience, boolean maySend, String olderPosse,
-                          PosseShareLink.Reach posse, Player sender, Consumer<String> log) {
+                          boolean posseInstalled, PosseShareLink.Reach posse, Player sender, Consumer<String> log) {
         if (audience == HudConfig.ShareAudience.OFF) return "Sharing coordinates is turned off on this server.";
         if (!maySend) return "You can't share your coordinates here.";
         if (olderPosse != null) {
             log.accept(olderPosse);
             return OFF_FOR_NOW;
         }
-        if (!followsPosse(audience)) return null;
+        if (!followsPosse(audience) && !posseInstalled) return null;
         if (posse == null) {
             log.accept(POSSE_UNAVAILABLE);
             return OFF_FOR_NOW;
         }
+        if (posse == PosseShareLink.TOO_OLD) {
+            log.accept(OLD_POSSE);
+            return OFF_FOR_NOW;
+        }
         try {
-            return posse.maySpeak(sender) ? null : NOT_HERE;
+            if (!posse.maySpeak(sender)) return NOT_HERE;
+            if (!posse.circlesSetUp()) {
+                log.accept(NO_CIRCLES_LOG);
+                return NO_CIRCLES;
+            }
+            return null;
         } catch (RuntimeException e) {
             log.accept(POSSE_UNAVAILABLE);
             return OFF_FOR_NOW;
@@ -145,10 +163,12 @@ public final class ShareService {
      */
     public Offer offer(Player sender) {
         HudConfig.ShareAudience audience = config().audience();
-        PosseShareLink.Reach posse = followsPosse(audience)
+        boolean posseInstalled = posseInstalled();
+        PosseShareLink.Reach posse = followsPosse(audience) || posseInstalled
                 ? PosseShareLink.find(plugin.getServer().getPluginManager(), plugin.getServer().getServicesManager())
                 : null;
-        String why = refusal(audience, com.extantape.bluemapmini.Perms.has(sender, SEND), olderPosse(audience), posse, sender, this::warn);
+        String why = refusal(audience, com.extantape.bluemapmini.Perms.has(sender, SEND), olderPosse(audience),
+                posseInstalled, posse, sender, this::warn);
         if (why != null) return Offer.refused(why);
         String wait = cooldown(sender);
         if (wait != null) return Offer.refused(wait);
@@ -157,6 +177,15 @@ public final class ShareService {
         } catch (RuntimeException e) {
             warn(POSSE_UNAVAILABLE);
             return Offer.refused(OFF_FOR_NOW);
+        }
+    }
+
+    /** Whether a plugin called Posse is installed, in any state. If that can't be worked out, it counts as installed. */
+    private boolean posseInstalled() {
+        try {
+            return plugin.getServer().getPluginManager().getPlugin("Posse") != null;
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 
