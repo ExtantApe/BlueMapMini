@@ -38,7 +38,7 @@ A kids' safety design from the Games division, built as handed over. No new owne
 - Only `world` and `posse` are accepted, read the way `share.audience` values are (trimmed, any case). Everything else is `posse`, including `off`.
 - A typo never leaves the dots open (from a second safety review, the same day). A key that looks like `audience`, anywhere but `players.audience` and `share.audience`, means `posse`, whatever the right line says. A top-level `audience` is one of these. So is a repeated key. Other unknown keys under `players:` are only warned about. "Looks like" is a choice made in the build: any capitals, and up to two letters wrong, missing, extra or swapped, as the whole key or one word of it, and under `players:` any word starting "aud".
 - The setting is read from `config.yml` itself. Bukkit hands out the jar's defaults for a broken file, which would turn the filter off. A readable file without the key stays `world`.
-- Posse is found by reflection through the services manager, so there's still no load-order entry for it.
+- Posse is found by reflection through the services manager, so there's still no load-order entry for it. (Superseded 2026-12-04: Posse is now declared, loading after BlueMapMini. See below.)
 
 ## 2026-12-03: Where the HUD starts, and no clock where time is stopped (K1032)
 
@@ -67,3 +67,10 @@ From the owner via the Head of Games (D464, 2026-12-04): "turn off the big map, 
 - **The sharp minimap (`hud.sharp: true`, the default).** Each standard cell is drawn as 2 by 2 cells half the size, so a medium map is 64 cells a side in the same 64 GUI pixels. A player's zoom keeps its meaning (blocks per standard cell), so saved zooms and the ground each level shows don't change. At zoom 2, the default, every block gets its own GUI pixel. At zoom 1, where a sharp cell would be half a block, each block takes 2 by 2 cells. It needs an even `hud.cell-pixels`; an odd one, or a font that can't fit the extra rows, falls back to whole cells with a console warning. `hud.sharp: false` gives the old map back for servers that want smaller updates.
 - **This is the ceiling without a new pack design.** BlueMap's low-res tiles hold one color per block at their finest level (its high-res tiles are 3D models), so zoom 2 shows all the detail there is. A font glyph can't be narrower than one GUI pixel, which is 3 by 3 screen pixels at GUI scale 3, so the map can't draw more than one block per GUI pixel either. Getting past that would mean glyphs drawn at a fraction of a GUI pixel with fractional spacing, a resource pack redesign that wasn't started.
 - **`/hud zoom` alone shows the zoom**, how many blocks the map covers, and clickable buttons to zoom in and out, and says when a zoom is the sharpest it draws. There's no keyboard shortcut for minimap zoom, because a server can only see a few keys and Sneak + F is the one the fullscreen map used.
+
+## 2026-12-04: Optional plugins are declared, and Posse loads after BlueMapMini
+
+From the owner via the Head of Games: optional dependencies "need to be accounted for".
+
+- **Posse is declared in `paper-plugin.yml` as optional, loading after BlueMapMini, without the classpath.** The brief asked for Posse to load first. Posse's own file already says BlueMapMini loads before it, so it can see the share event, and declaring the opposite would make a load-order cycle. Declaring the same order from this side keeps it fixed. BlueMapMini reaches Posse through Bukkit's services and Posse's own class loader, at runtime, so the order doesn't change what it sees. Chosen by the Games engineer.
+- **Floodgate** stays declared as optional, before, with the classpath, since it's reached by class name. BlueMapAuth isn't read, so it isn't declared. The README lists each one and what happens without it.

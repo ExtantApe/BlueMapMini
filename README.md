@@ -25,6 +25,16 @@ These minimums come from BlueMap's release notes. Only BlueMap 5.29 was tested, 
 
 If BlueMap stores its maps in SQL, set `tiles.source: http`.
 
+### Optional plugins
+
+BlueMap is the only plugin it needs. These change what it does when they're installed:
+
+- **Posse** (0.12.0 or newer): player dots and shares follow Posse's chat circles. Posse loads after BlueMapMini. Without it, dots follow `players.audience` and shares follow `share.audience`. See [Player dots](#player-dots) and [Sharing coordinates](#sharing-coordinates).
+- **Floodgate:** spots Bedrock players, who can't use the pack, so they get no map. Without it, a Bedrock player joining through Geyser is treated like anyone else and sent the pack.
+- **BlueMapAuth** isn't read by BlueMapMini. It guards BlueMap's web map, and the minimap is drawn in game from BlueMap's tiles without going through it.
+
+With neither Posse nor BlueMapAuth installed, the minimap shows what BlueMap shows, with every player in your world as a dot, because `players.audience: world` is the default.
+
 ## Commands
 
 | Command | What it does |

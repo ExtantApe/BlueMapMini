@@ -17,6 +17,13 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    # Optional, for player dots and shares. Posse loads after this plugin, which is what Posse's own file asks for,
+    # so it can see the share event; declaring the same order here keeps it fixed. It's reached through Bukkit's
+    # services and Posse's own class loader, so it doesn't need the classpath.
+    Posse:
+      load: AFTER
+      required: false
+      join-classpath: false
 permissions:
   bluemapmini.use:
     description: See and control the minimap.
