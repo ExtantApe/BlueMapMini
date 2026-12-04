@@ -17,6 +17,23 @@ It's an unofficial add-on for BlueMap and isn't affiliated with BlueMap's author
 
 These minimums come from BlueMap's release notes. Only BlueMap 5.29 was tested, on all three. Paper's 26.1 line has no 26.1.0 build, and 26.1.1 only had alpha builds, so 26.1.2 is the one tested.
 
+## Works with
+
+**Requires**
+
+BlueMap.
+
+**Works with**
+
+None of these are needed for BlueMapMini to work.
+
+- **floodgate**: spots Bedrock players.
+- **Posse**: adds player dots and shares.
+
+**Required by**
+
+Nothing requires it.
+
 ## Install
 
 1. Put `BlueMapMini-<version>.jar` in `plugins/`, next to BlueMap.
