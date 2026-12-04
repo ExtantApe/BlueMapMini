@@ -198,6 +198,11 @@ public final class Helper extends JavaPlugin {
                     org.bukkit.World world = Bukkit.createWorld(new org.bukkit.WorldCreator(a[1]).type(org.bukkit.WorldType.FLAT));
                     say("mkworld " + (world != null ? world.getName() : "failed"));
                 }
+                case "stoptime" -> { // stoptime <world> on|off: stops time there, the way Waycave does in its cave.
+                    org.bukkit.World world = Bukkit.getWorld(a[1]);
+                    world.setGameRule(org.bukkit.GameRules.ADVANCE_TIME, !a[2].equals("on"));
+                    say("stoptime " + a[2]);
+                }
                 case "disableplugin" -> { // As a plugin manager would, while players are on.
                     org.bukkit.plugin.Plugin target = Bukkit.getPluginManager().getPlugin(a[1]);
                     Bukkit.getPluginManager().disablePlugin(target);

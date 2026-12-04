@@ -53,7 +53,8 @@ async function join(name, opts = {}) {
   if (opts.waitPack !== false) await until(() => bot.packBytes, 8000);
   // Settings persist between runs and groups, which is correct, so tests start from known ones.
   if (name === 'Tester' && !opts.keep && !bot.kicked) {
-    for (const c of ['/hud mode map', '/hud theme default', '/hud show clock', '/hud on', '/hud size medium', '/hud zoom 2', '/hud offset 0 0', '/hud show coords', '/hud show players', '/hud show markers', '/map zoom 8']) { bot.say(c); await sleep(120); }
+    // Both modes keep their own place, so both go back to 0, 0, where the tests below measure from.
+    for (const c of ['/hud mode coords', '/hud offset 0 0', '/hud mode map', '/hud theme default', '/hud show clock', '/hud on', '/hud size medium', '/hud zoom 2', '/hud offset 0 0', '/hud show coords', '/hud show players', '/hud show markers', '/map zoom 8']) { bot.say(c); await sleep(120); }
   }
   await sleep(opts.settle ?? 800);
   return bot;
@@ -102,11 +103,13 @@ const GROUPS = {
   async clock() {
     section('The clock on the coordinate line');
     baseConfig({ 'hud.clock.enabled': true, 'hud.clock.step-minutes': 5 }); await reload();
-    s.cmd('gamerule advance_time false'); s.cmd('time set 6000'); // Tick 6000 is noon.
+    // Time runs, because a world whose time is stopped shows no clock (K1032). Each check sets the time first and
+    // reads it well inside one five-minute step, which takes 83 ticks, about 4 seconds.
+    s.cmd('gamerule advance_time true'); s.cmd('time set 6000'); // Tick 6000 is noon.
     const b = await join('Tester');
     await chat(b, '/hud mode coords'); await tp('Tester', 8, 120, -9, 180, 0);
     // Waits for the position too, so a frame from before the teleport never counts.
-    const at = async (ticks, want) => { s.cmd(`time set ${ticks}`); return until(() => { const r = readoutOf(b); return r && r.line.startsWith('8 120 -9 ') && r.line.endsWith(want) && r; }, 4000); };
+    const at = async (ticks, want, where = '8 120 -9 ') => { s.cmd(`time set ${ticks}`); return until(() => { const r = readoutOf(b); return r && r.line.startsWith(where) && r.line.endsWith(want) && r; }, 3000); };
     let r = await at(6000, '12:00');
     check('Noon reads 12:00 after the coordinates', r && r.line === '8 120 -9 N 12:00', r?.line);
     check('with the sun frame of the default theme', r && r.clocks.length === 1 && r.clocks[0].index === clockGlyph('classic', 720), r && JSON.stringify(r.clocks));
@@ -116,32 +119,56 @@ const GROUPS = {
     check('The plate stays put as the time changes', r && r.plates.map((p) => `${p.x}:${p.width}`).join(',') === plate, r && r.plates.map((p) => `${p.x}:${p.width}`).join(','));
     r = await at(0, '06:00');
     check('Tick 0 is 06:00, sunrise', r && r.clocks[0]?.index === clockGlyph('classic', 360), r?.line);
-    r = await at(6020, '12:00'); // 12:01, so a running clock couldn't reach 12:05 in the next 1.5 seconds either.
+    r = await at(6020, '12:00'); // 12:01, so the running clock can't reach 12:05 in the next 1.5 seconds.
     const before = b.frames.length; await sleep(1500);
     check('Inside one five-minute step nothing new is sent', b.frames.length === before && readoutOf(b).line.endsWith('12:00'), `${b.frames.length - before} frames`);
+    // The clock refreshing by itself in coordinates-only mode, with no command and no movement (K1032).
+    r = await until(() => { const x = readoutOf(b); return x && x.line.endsWith('12:05') && x; }, 6000);
+    check('The clock moves on by itself in coordinates-only mode', r, readoutOf(b)?.line);
     r = await at(6100, '12:05');
     check('The next step shows 12:05', r, readoutOf(b)?.line);
     const hidden = await chat(b, '/hud hide clock', /Hiding the clock/);
     r = await until(() => { const x = readoutOf(b); return x && !/:/.test(x.line) && x.clocks.length === 0 && x; }, 3000);
     check('/hud hide clock removes the clock and the time', hidden && r, readoutOf(b)?.line);
     await chat(b, '/hud show clock', /Showing the clock/);
-    check('/hud show clock brings it back', await until(() => readoutOf(b)?.line.endsWith('12:05'), 3000), readoutOf(b)?.line);
+    check('/hud show clock brings it back', await at(6100, '12:05'), readoutOf(b)?.line);
     s.cmd('execute in minecraft:the_nether run tp Tester 8 70 -9 180 0');
     r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('8 70 -9') && x; }, 5000);
     check('No clock in the Nether, where time stands still', r && r.clocks.length === 0 && !r.line.includes(':'), r?.line);
     s.cmd('execute in minecraft:overworld run tp Tester 8 120 -9 180 0');
-    check('It comes back in the overworld', await until(() => readoutOf(b)?.line.endsWith('12:05'), 5000), readoutOf(b)?.line);
+    check('It comes back in the overworld', await at(6100, '12:05'), readoutOf(b)?.line);
+
+    // A world whose time is stopped, as Waycave stops it in its cave with the advance_time game rule. Before K1032
+    // the clock showed there and never moved, which looked broken.
+    await s.run('bmt mkworld stilltime', /BMT mkworld/, 60000);
+    s.cmd('execute in minecraft:stilltime run time set 6000');
+    s.cmd('execute in minecraft:stilltime run tp Tester 4 100 4 180 0');
+    r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('4 100 4 ') && x.clocks.length === 1 && x; }, 6000);
+    check('Control: in a second world where time runs, the clock shows', r, readoutOf(b)?.line);
+    await s.run('bmt stoptime stilltime on', /BMT stoptime on/, 5000);
+    r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('4 100 4 ') && x.clocks.length === 0 && !x.line.includes(':') && x; }, 4000);
+    check('No clock where time is stopped with advance_time, as in the Waycave', r, readoutOf(b)?.line);
+    await s.run('bmt stoptime stilltime off', /BMT stoptime off/, 5000);
+    r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('4 100 4 ') && x.clocks.length === 1 && x; }, 4000);
+    check('It comes back when time runs there again', r, readoutOf(b)?.line);
+    await s.run('bmt stoptime stilltime on', /BMT stoptime on/, 5000);
+    s.cmd('execute in minecraft:overworld run tp Tester 8 120 -9 180 0');
+    check('Stopping time in one world leaves the overworld clock alone', await at(6100, '12:05'), readoutOf(b)?.line);
+
     await chat(b, '/hud mode map');
-    r = await until(() => { const x = readoutOf(b); return x && x.frame.runs.length > 0 && x.line.endsWith('12:05') && x; }, 4000);
+    s.cmd('time set 6100');
+    r = await until(() => { const x = readoutOf(b); return x && x.frame.runs.length > 0 && x.line.endsWith('12:05') && x; }, 3000);
     check('The minimap shows the clock too', r && r.clocks.length === 1, r?.line);
     await chat(b, '/map');
-    r = await until(() => { const x = readoutOf(b); return x && x.frame.fontName === 'bluemapmini:full' && x; }, 4000);
-    check('So does the fullscreen map', r && r.clocks.length === 1 && textLines(r.frame).some((l) => l.s.endsWith('12:05')), r && textLines(r.frame).map((l) => l.s).join(' | '));
+    s.cmd('time set 6100');
+    r = await until(() => { const x = readoutOf(b); return x && x.frame.fontName === 'bluemapmini:full' && textLines(x.frame).some((l) => l.s.endsWith('12:05')) && x; }, 3000);
+    check('So does the fullscreen map', r && r.clocks.length === 1, r && textLines(r.frame).map((l) => l.s).join(' | '));
     check('No missing glyphs anywhere', r && r.frame.missing === 0 && r.frame.net === 0, r && `${r.frame.missing} missing`);
     await chat(b, '/map');
     baseConfig({ 'hud.clock.enabled': false }); await reload();
     check('Turning the clock off on the server hides it', await until(() => { const x = readoutOf(b); return x && x.clocks.length === 0 && !x.line.includes(':'); }, 4000), readoutOf(b)?.line);
     await b.cleanQuit();
+    s.cmd('gamerule advance_time false'); // Back to still time for the groups after this one.
   },
 
   async share() {
@@ -286,7 +313,8 @@ const GROUPS = {
   async themes() {
     section('Themes');
     baseConfig({ 'hud.clock.enabled': true }); await reload();
-    s.cmd('gamerule advance_time false'); s.cmd('time set 6000');
+    // Time runs, or the clock hides (K1032). Noon's clock picture lasts three in-game hours, about 3 minutes.
+    s.cmd('gamerule advance_time true'); s.cmd('time set 6000');
     const b = await join('Tester');
     await chat(b, '/hud mode coords'); await tp('Tester', 8, 120, -9, 180, 0);
     const list = await chat(b, '/hud theme', /Themes:/);
@@ -306,6 +334,7 @@ const GROUPS = {
     const bad = await chat(b, '/hud theme sparkles', /no theme called sparkles/);
     check('An unknown theme says what exists', bad && /classic, desert, galaxy, high-contrast/.test(bad), bad);
     await b.cleanQuit();
+    s.cmd('time set 6000');
     const back = await join('Tester', { keep: true });
     check('The choice is saved', await until(() => readoutOf(back)?.clocks[0]?.index === clockGlyph('desert', 720), 5000), JSON.stringify(readoutOf(back)?.clocks));
     const reset = await chat(back, '/hud theme default', /server's theme, Classic/);
@@ -314,6 +343,7 @@ const GROUPS = {
 
     const m = s.mark();
     baseConfig({ 'hud.clock.enabled': true, 'hud.theme': 'galaxy' }); await reload();
+    s.cmd('time set 6000');
     const fresh = await join(`T${Date.now() % 100000}`);
     await chat(fresh, '/hud mode coords');
     check('A new player gets the server\'s default theme', await until(() => readoutOf(fresh)?.clocks[0]?.index === clockGlyph('galaxy', 720), 5000), JSON.stringify(readoutOf(fresh)?.clocks));
@@ -341,6 +371,7 @@ const GROUPS = {
     await o.cleanQuit();
     fs.rmSync(folder, { recursive: true, force: true });
     baseConfig(); await reload();
+    s.cmd('gamerule advance_time false');
   },
 
   async onebar() {
@@ -412,6 +443,59 @@ const GROUPS = {
     check('It is centred on screen', fr.net === 0 && Math.abs(mid) <= 3, `net ${fr.net}, middle ${mid}`);
     check('It sits on a dark plate near the top', fr.plates.length > 0 && fr.plates.every((p) => p.color === 0) && Math.min(...fr.plates.map((p) => p.top)) < 20, `plate top ${Math.min(...fr.plates.map((p) => p.top))}`);
     check('It is far smaller than a map frame', JSON.stringify(b.bars.values().next().value.title).length < 1500, JSON.stringify(b.bars.values().next().value.title).length + ' chars');
+
+    // Where a new player's HUD starts (K1032): the coordinate line with its right end pinned 205 pixels right of
+    // centre on the top line, and the minimap 4 pixels down.
+    const plateTop = (f) => Math.min(...f.plates.map((p) => p.top));
+    const middle = (f) => (Math.min(...f.text.map((t) => t.x)) + Math.max(...f.text.map((t) => t.x + t.adv))) / 2;
+    const plateRight = (f) => Math.max(...f.plates.map((p) => p.x + p.width));
+    const plateLeft = (f) => Math.min(...f.plates.map((p) => p.x));
+    const RIGHT_EDGE = 205;
+    const zeroTop = plateTop(fr), zeroMid = middle(fr);
+    const freshName = `M${Date.now() % 100000}`;
+    let m = await join(freshName);
+    const mOnly = () => { const f = m.hudFrame(packOf(m)); return f && f.runs.length === 0 && f.icons.length === 0 && f.text.length ? f : null; };
+    const gridNow = (bot) => { const f = bot.hudFrame(packOf(bot)); return f && f.runs.length ? gridOf(f, 2) : null; };
+    const mGrid = () => gridNow(m);
+    let g = await until(mGrid, 5000);
+    check('A new player\'s minimap is centred', g && Math.abs(g.left + g.cols * g.step / 2) <= 1, g && `left ${g.left}, ${g.cols} cells`);
+    await chat(m, '/hud mode coords', /only coordinates/);
+    let mf = await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && f; }, 4000);
+    check('A new player\'s coordinate line ends 205 pixels right of centre', mf, mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}, centred zero ${zeroMid}`);
+    check('and on the top line, where offset 0 puts it', mf && plateTop(mf) === zeroTop, mf && `plate top ${plateTop(mf)} vs ${zeroTop}`);
+    // Longer coordinates grow to the left: at the world border the right end stays put and the left end moves.
+    const nearLeft = mf ? plateLeft(mf) : null;
+    await tp(freshName, -29999984, 100, -29999984, 135);
+    const longLine = () => { const f = mOnly(); return f && /^-29999984 \d+ -29999984 /.test(textLines(f)[0]?.s || '') ? f : null; };
+    const bf = await until(longLine, 6000);
+    check('8-digit coordinates keep the right end at 205', bf && Math.abs(plateRight(bf) - RIGHT_EDGE) <= 1, bf ? `plate ${plateLeft(bf)}..${plateRight(bf)}` : `line ${mOnly() && textLines(mOnly())[0]?.s}`);
+    check('and grow to the left, staying right of centre', bf && nearLeft !== null && plateLeft(bf) < nearLeft && plateLeft(bf) > 0, bf && `left ${plateLeft(bf)} vs ${nearLeft}`);
+    await tp(freshName, 8, 120, -9, 180);
+    await until(() => { const f = mOnly(); return f && /^8 120 -9 /.test(textLines(f)[0]?.s || ''); }, 4000);
+    await chat(m, '/hud offset 20 6', /Coordinates moved to 20, 6/);
+    mf = await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && f; }, 4000);
+    check('/hud offset moves the coordinate line', mf && plateTop(mf) - zeroTop === 6, mf && `middle ${middle(mf)}, top +${plateTop(mf) - zeroTop}`);
+    await chat(m, '/hud mode map', /Showing the minimap/);
+    const g2 = await until(() => { const x = mGrid(); return x && g && x.top === g.top && x.left === g.left && x; }, 4000);
+    check('The minimap keeps its own place when the line moves', g2, mGrid() && `top ${mGrid().top} vs ${g?.top}`);
+    await chat(m, '/hud mode coords', /only coordinates/);
+    check('Switching back finds the line where it was left', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1; }, 4000));
+    await m.cleanQuit();
+    m = await join(freshName, { keep: true });
+    check('Both places are saved', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && plateTop(f) - zeroTop === 6; }, 5000));
+    await chat(m, '/hud corner right', /moved right/);
+    check('/hud corner right puts the line back on the pinned right end', await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && plateTop(f) - zeroTop === 6; }, 4000),
+        mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}`);
+    await chat(m, '/hud mode map', /Showing the minimap/);
+    const g3 = await until(() => { const x = mGrid(); return x && g && x.top === g.top && x; }, 4000);
+    check('including the minimap\'s', g3, mGrid() && `top ${mGrid().top} vs ${g?.top}`);
+    await m.cleanQuit();
+    // The minimap 4 pixels below where offset 0 puts it, measured on Tester.
+    await chat(b, '/hud mode map', /Showing the minimap/);
+    const zeroGrid = await until(() => gridNow(b), 4000);
+    check('A new player\'s minimap starts 4 pixels lower than offset 0', zeroGrid && g && g.top - zeroGrid.top === 4, zeroGrid && g && `top ${g.top} vs ${zeroGrid.top}`);
+    await chat(b, '/hud mode coords', /only coordinates/);
+    await until(() => lineOf(), 3000);
     await tp('Tester', 8, 64, -9, 90);
     check('Moving and turning update it', await until(() => lineOf() === '8 64 -9 W', 3000), lineOf());
     await sleep(800); let n = b.frames.length; await tp('Tester', 8, 64, -9, 92); await sleep(1200);

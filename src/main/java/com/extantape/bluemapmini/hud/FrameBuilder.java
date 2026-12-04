@@ -20,7 +20,7 @@ import java.util.Locale;
 /** Turns a snapshot into a state key and, when that key changes, a frame. Safe off the main thread. */
 public final class FrameBuilder {
     /** Pixels between a plate's edge and its text. */
-    private static final int PLATE_PADDING = 3;
+    static final int PLATE_PADDING = 3;
     /** Pixels between the facing and the clock, and between the clock and the time. */
     private static final int CLOCK_GAP = 3;
     private static final int TIME_GAP = 1;
@@ -62,6 +62,7 @@ public final class FrameBuilder {
             key = key * 31 + s.offsetY();
             key = key * 31 + themeIndex(s);
             key = key * 31 + s.clockMinutes();
+            key = key * 31 + (s.pinRight() ? 1 : 0);
             return key;
         }
         int bpc = s.zoom();
@@ -137,17 +138,20 @@ public final class FrameBuilder {
         frame.drawIcon(HudIcon.headingForYaw(s.yaw()), width / 2, height / 2, colors.self());
 
         int textRow = height + HudFonts.readoutRowOffset(layout);
-        if (full || s.showCoords()) drawReadout(frame, s, width * layout.step(), textRow);
+        if (full || s.showCoords()) drawReadout(frame, s, width * layout.step(), textRow, false);
         if (full) drawLegend(frame, s, width * layout.step(), others.length / 2, count, textRow);
         return new Built(frame.finish(), frame.estimatedBytes());
     }
 
-    /** The coordinate line alone, where it would sit under a map with no rows. Moves with the player's offset. */
+    /**
+     * The coordinate line alone, where it would sit under a map with no rows. Moves with the player's offset. When
+     * pinned, the plate's right end sits on the offset and longer numbers grow to the left.
+     */
     private Built buildCoordsOnly(Snapshot s) {
         FontLayout layout = fonts.minimap;
         int offsetRows = Math.min(fonts.maxOffsetRows, s.offsetY() / layout.step());
         MapFrame frame = new MapFrame(layout, iconAdvances, 0, 0, s.offsetX(), offsetRows);
-        drawReadout(frame, s, 0, HudFonts.readoutRowOffset(layout));
+        drawReadout(frame, s, 0, HudFonts.readoutRowOffset(layout), s.pinRight());
         return new Built(frame.finish(), frame.estimatedBytes());
     }
 
@@ -171,8 +175,11 @@ public final class FrameBuilder {
         return 1;
     }
 
-    /** Draws "X Y Z facing", then the clock and the time if shown, centred under the map on a plate. */
-    private void drawReadout(MapFrame frame, Snapshot s, int mapWidth, int textRow) {
+    /**
+     * Draws "X Y Z facing", then the clock and the time if shown, on a plate: centred under the map, or with the
+     * plate ending at 0 when pinned right.
+     */
+    private void drawReadout(MapFrame frame, Snapshot s, int mapWidth, int textRow, boolean pinRight) {
         int index = themeIndex(s);
         Theme theme = themes.get(index);
         Theme.Colors colors = theme.colors();
@@ -180,9 +187,8 @@ public final class FrameBuilder {
         String facing = compass(s.yaw());
         boolean clock = s.clockMinutes() >= 0;
         String time = clock ? time(s.clockMinutes()) : "";
-        int width = ReadoutFont.width(position + facing);
-        if (clock) width += CLOCK_GAP + MapFrame.CLOCK_ADVANCE + TIME_GAP + ReadoutFont.timeWidth(time);
-        int x = (mapWidth - width) / 2;
+        int width = readoutWidth(position + facing, clock ? time : null);
+        int x = pinRight ? readoutPinnedStart(width) : (mapWidth - width) / 2;
         frame.drawPlate(x - PLATE_PADDING, width - 1 + PLATE_PADDING * 2, textRow, themes.plateVariant(index), colors.plate());
         int end = frame.drawReadout(position, x, textRow, colors.text());
         end = frame.drawReadout(facing, end, textRow, colors.facing());
@@ -190,6 +196,31 @@ public final class FrameBuilder {
             end = frame.drawClock(themes.clockOffset(index) + theme.clockFrame(s.clockMinutes()), end + CLOCK_GAP, textRow);
             frame.drawTime(time, end + TIME_GAP, textRow, colors.time());
         }
+    }
+
+    /** The coordinate line's width in GUI pixels, without its plate. A null time means no clock. */
+    public static int readoutWidth(String positionAndFacing, String time) {
+        int width = ReadoutFont.width(positionAndFacing);
+        if (time != null) width += CLOCK_GAP + MapFrame.CLOCK_ADVANCE + TIME_GAP + ReadoutFont.timeWidth(time);
+        return width;
+    }
+
+    /**
+     * Where a pinned line's text starts, relative to the offset. The plate is {@code width - 1 + 2 * PLATE_PADDING}
+     * pixels wide and starts {@code PLATE_PADDING} left of the text, so its last pixel sits just left of the offset.
+     */
+    public static int readoutPinnedStart(int width) {
+        return -(width - 1 + PLATE_PADDING);
+    }
+
+    /** How far left of the offset a pinned line's plate starts, in GUI pixels. Its right end is on the offset. */
+    public static int readoutPinnedPlateLeft(String positionAndFacing, String time) {
+        return readoutPinnedStart(readoutWidth(positionAndFacing, time)) - PLATE_PADDING;
+    }
+
+    /** How far the coordinate line's plate reaches either side of its centre, in GUI pixels. */
+    public static int readoutPlateHalfWidth(String positionAndFacing, String time) {
+        return (readoutWidth(positionAndFacing, time) + 1) / 2 + PLATE_PADDING;
     }
 
     /** 24-hour time, such as "07:05". */

@@ -34,8 +34,8 @@ If BlueMap stores its maps in SQL, set `tiles.source: http`.
 | `/hud`, `/hud on`, `/hud off` | Toggles the minimap. The choice is saved per player. |
 | `/hud zoom <n\|in\|out>` | Sets blocks per cell: 1, 2, 4, 8, 16, 32 or 64. |
 | `/hud size small\|medium\|large` | Sets the size to 24, 32 or 40 cells. |
-| `/hud offset <x> <y>` | Moves the minimap, in GUI pixels from top center. |
-| `/hud corner left\|right\|center` | Moves it to a rough preset position. |
+| `/hud offset <x> <y>` | Moves what's showing, centered on x, in GUI pixels from top center. The minimap and the coordinates-only line each keep their own place, so moving one leaves the other where it was. |
+| `/hud corner left\|right\|center` | Moves what's showing to a rough preset position. In coordinates-only mode, `right` puts the line back on its starting place, with its right end fixed. |
 | `/hud hide\|show coords\|players\|markers\|clock` | Toggles one part of the map. Coordinates show X, Y, Z and facing; the clock adds the in-game time after them. |
 | `/hud share` | Asks who to send your coordinates to: tick people in a dialog, or send to everyone you can. |
 | `/hud share <names>`, `/hud share everyone` | The same without the dialog. Names are separated by spaces or commas. |
@@ -143,9 +143,9 @@ The plugin sends its pack alongside any others using the multi-pack API, and pla
 
 ## Known limits
 
-- **Screen position:** the server can't see a player's screen size, so the map starts at top center. Players can move it with `/hud offset` or `/hud corner`.
+- **Screen position:** the server can't see a player's screen size, so new players start in the same place on every screen. The minimap starts at top center, 4 pixels lower than offset 0 (`hud.offset-y: 4`), so its top edge sits 15 GUI pixels below the top of the screen. The coordinates-only line starts on the top line with its right end 205 pixels right of center (`hud.coords-right-edge: 205`, `hud.coords-offset-y: 0`), and longer coordinates grow to the left. That keeps every line on screen, up to the world border's 8-digit coordinates, at 1280x720 with GUI scale 3 (8 pixels spare), 1920x1080 with GUI scale 4, and smaller scales. A player who moves the line with `/hud offset` gets it centered where they put it, so a long line there can grow past the edge; `/hud corner right` puts it back on the fixed right end. Changing these defaults doesn't change the resource pack. Only `hud.max-offset-y` does.
 - **Other boss bars:** the minimap hides for Adventure boss bars, registered Bukkit bars and the Wither and Ender Dragon. A bar made with Bukkit's unregistered `createBossBar` can't be detected, so the minimap stays up and the two share the screen.
-- **Clock:** it shows the in-game time of the world you're in, in steps of `hud.clock.step-minutes`. It doesn't show in worlds where time stands still.
+- **Clock:** it shows the in-game time of the world you're in, in steps of `hud.clock.step-minutes`. It doesn't show in worlds where time stands still: the Nether, the End, and any world with the `advance_time` game rule off, such as the Waycave's cave.
 - **Coordinates:** the coordinate line is part of the minimap, so it hides whenever the minimap does, including during boss fights and with `/hud off`. Where BlueMap has no map, both modes show the coordinate line alone, with the same rules. In map mode `/hud hide coords` keeps it hidden there too, and when a map appears later, or the player walks into a world with one, the minimap comes back without a restart (BlueMapMini checks a mapless world again every 10 seconds). The fullscreen map always shows it.
 - **Vertical position:** `/hud offset y` moves in whole map cells, up to `hud.max-offset-y`.
 - **Action bar mode:** the map sits above the hotbar and can flicker if another plugin also uses the action bar. The fullscreen map still uses a boss bar.

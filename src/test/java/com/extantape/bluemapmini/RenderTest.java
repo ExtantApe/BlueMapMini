@@ -458,6 +458,46 @@ class RenderTest {
         return sum;
     }
 
+    /**
+     * The pinned line drawn by the simulated client on a 1280x720 screen at GUI scale 3 (426 GUI pixels wide): its
+     * last pixel is just inside 205 right of centre for a short line and an 8-digit one, and the long one grows left.
+     */
+    @Test
+    void thePinnedLineEndsAtTheRightEdgeAndGrowsLeft() throws IOException {
+        HudConfig config = config();
+        HudFonts fonts = new HudFonts(config);
+        SimulatedClient client = client(config, fonts);
+        FrameBuilder builder = new FrameBuilder(config, fonts, advances(), null, new MarkerService(config.markers()));
+        int width = 1280 / 3, centre = width / 2, edge = 205;
+        int[] shortSpan = pinnedSpan(client, builder, width, 100, 64, -200, edge);
+        int[] longSpan = pinnedSpan(client, builder, width, -29999984, 320, -29999984, edge);
+        for (int[] span : new int[][] {shortSpan, longSpan}) {
+            assertEquals(centre + edge - 1, span[1], "The plate's last pixel is just left of 205: " + span[0] + " to " + span[1]);
+            assertTrue(span[0] > centre, "It stays right of centre: starts at " + (span[0] - centre));
+            assertTrue(span[1] < width, "It's on screen");
+        }
+        assertTrue(longSpan[0] < shortSpan[0], "The 8-digit line grows to the left");
+        Snapshot centred = new Snapshot("", 1, 2, 3, 0f, false, 2, 32, edge, 0, true, true, new int[0], null, false, true, 0, -1, false);
+        Snapshot pinned = new Snapshot("", 1, 2, 3, 0f, false, 2, 32, edge, 0, true, true, new int[0], null, false, true, 0, -1, true);
+        assertNotEquals(builder.stateKey(centred), builder.stateKey(pinned), "Pinning makes a new frame");
+    }
+
+    /** The first and last x drawn by a pinned line, with the clock, on a screen this many GUI pixels wide. */
+    private static int[] pinnedSpan(SimulatedClient client, FrameBuilder builder, int width, int x, int y, int z, int edge) {
+        Snapshot s = new Snapshot("", x, y, z, 135f, false, 2, 32, edge, 0, true, true, new int[0], null, false, true, 0, 23 * 60 + 55, true);
+        BufferedImage image = new BufferedImage(width, 60, BufferedImage.TYPE_INT_ARGB);
+        client.draw(builder.build(s, new int[0]).component(), image, BOSS_TEXT_Y);
+        int min = width, max = -1;
+        for (int py = 0; py < image.getHeight(); py++) {
+            for (int px = 0; px < width; px++) {
+                if ((image.getRGB(px, py) >>> 24) == 0) continue;
+                min = Math.min(min, px);
+                max = Math.max(max, px);
+            }
+        }
+        return new int[] {min, max};
+    }
+
     private static Snapshot coordsOnly(int x, int y, int z, float yaw, int offsetX, int offsetY) {
         return new Snapshot("", x, y, z, yaw, false, 2, 32, offsetX, offsetY, true, true, new int[0], null, false, true);
     }

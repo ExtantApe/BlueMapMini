@@ -40,3 +40,21 @@ A kids' safety design from the Games division, built as handed over. No new owne
 - The setting is read from `config.yml` itself. Bukkit hands out the jar's defaults for a broken file, which would turn the filter off. A readable file without the key stays `world`.
 - Posse is found by reflection through the services manager, so there's still no load-order entry for it.
 
+## 2026-12-03: Where the HUD starts, and no clock where time is stopped (K1032)
+
+From the owner via the Head of Games (D432, 2026-12-03).
+
+- **The coordinates-only line starts at 160, 0** (the owner's choice). New keys `hud.coords-offset-x` and `hud.coords-offset-y`. Superseded 2026-12-04 by the right-end pin below.
+- **The minimap starts 4 pixels down** (`hud.offset-y: 4`, two cells), so its top edge is 15 GUI pixels from the top of the screen instead of 11. Chosen by the Games engineer for a comfortable gap that still fits a large map at 1280x720, GUI scale 3.
+- **Each mode keeps its own place.** `/hud offset` and `/hud corner` move whichever is showing. Saved settings move to format 4: an old saved offset that isn't 0, 0 is copied to both modes, and an old 0, 0 (the old default) takes the new defaults.
+- **No pack change.** The pack depends on `hud.max-offset-y` only, so new starting places need no pack rebuild and no client download.
+- **The clock hides where the `advance_time` game rule is off.** The Waycave stops time in its cave on purpose, and the clock showed one time there that never moved, which looked broken. It now follows the existing rule for worlds where time stands still.
+
+## 2026-12-04: The coordinates-only line is pinned by its right end (K1032)
+
+From the owner via the Head of Games (dialog answer "Pin the right end (Recommended)"). The owner first asked for a start that depends on screen width. The server can't see a player's screen size, so this is the option that keeps the line on screen everywhere. Replaces the 160, 0 start above.
+
+- **The line's right end sits 205 GUI pixels right of center** on the top line, and longer coordinates grow to the left. 205 leaves 8 pixels at 1280x720, GUI scale 3 (213 to the edge), and the world border's 8-digit line still stays right of center. `hud.coords-offset-x` is replaced by `hud.coords-right-edge: 205`; it was never released, so no server has it.
+- **Saved player positions stay as they are** (owner). A player who moved the line keeps it centered on their offset. Settings move to format 5 with a pinned flag: format 3 places other than 0, 0 and format 4 places other than the test builds' 160, 0 stay centered; everyone else gets the pin. A pinned player follows the server's `coords-right-edge` if it changes.
+- **`/hud offset` gives the player their own centered place; `/hud corner right` in coordinates-only mode puts the line back on the pin.** Chosen by the Games engineer: offset keeps its documented meaning, and corner right gives players a way back.
+
