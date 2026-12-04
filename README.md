@@ -1,10 +1,10 @@
 # BlueMapMini
 
-BlueMapMini: a BlueMap minimap and coordinates HUD for Paper, rendered in game from [BlueMap](https://bluemap.bluecolored.de/)'s own tiles, with a fullscreen map too. It's an add-on to BlueMap, not a separate map: it needs BlueMap on the server and shows what BlueMap has rendered. It uses a small resource pack with its own namespace: no client mods, no shader overrides and no held map items.
+BlueMapMini: a BlueMap minimap and coordinates HUD for Paper, rendered in game from [BlueMap](https://bluemap.bluecolored.de/)'s own tiles, at up to one block per GUI pixel. A fullscreen map is there too, switched off by default. It's an add-on to BlueMap, not a separate map: it needs BlueMap on the server and shows what BlueMap has rendered. It uses a small resource pack with its own namespace: no client mods, no shader overrides and no held map items.
 
 It's an unofficial add-on for BlueMap and isn't affiliated with BlueMap's authors.
 
-**Status:** pre-release, version 0.6.0. Shares and player dots need Posse 0.12.0 or newer when Posse is installed. 0.6.0 makes dots follow Posse whenever it's installed, and turns dots and shares off until Posse has circles set up; read [its release notes](docs/releases/v0.6.0.md) before upgrading. A Posse jar that fails to load counts as installed, so dots and shares fail closed. It passed the unit tests (173) and the live `posse` test (96 checks, one skipped by design) on throwaway Paper 26.1.2, 26.2 and 26.3, with Posse 0.12.0 and the released 0.11.4. The rest of the live suite wasn't rerun, and it hasn't been seen in a real game client. 0.5.4 makes shares in the Posse modes check Posse themselves, so they fail closed. It passed the unit tests (136), the live `posse` test (68 checks, one skipped by design, with the real Posse 0.11.4) and the live `share` group (31 checks) on throwaway Paper 26.1.2, 26.2 and 26.3; the rest of the live suite wasn't rerun. 0.5.3 adds `players.audience`, so player dots can follow Posse's circles. It passed the unit tests (113), the live `posse` test (46 checks, with the real Posse 0.11.3) and the rest of the live suite (341 checks, one font check skipped) on throwaway Paper 26.1.2, 26.2 and 26.3. It hasn't been seen in a real game client. 0.5.2 makes map mode show the coordinate line where BlueMap has no map, instead of nothing. It passed unit tests and the live `coordsonly` and `dimensions` groups (45 checks) on throwaway Paper 26.2; the full live suite wasn't rerun. 0.5.1 only drops a load-order entry that looped with Posse (unit tests and a server rehearsal on a copy of a live server). 0.5.0 passed the full live suite and the real-Posse test (8 checks) on throwaway Paper 26.3 (337 checks, the client font check skipped), 2026-11-25, and on 26.1.2 and 26.2 (337 each) just before the old share keys were dropped; the config change is covered by unit tests there. 0.3.0 passed a full test suite on live Paper 26.1.2, 26.2 and 26.3 servers with real BlueMap tiles, using a protocol bot. 0.4.1 (the share audience setting) passed it again on 26.3 only, 334 of 335 with the client font check skipped, plus the real Posse test. It hasn't been seen in a real game client yet. See [Testing](#testing).
+**Status:** pre-release, version 0.7.0. 0.7.0 draws the minimap at one block per GUI pixel at zoom 2, switches the fullscreen map off by default, and moves where the HUD starts; read [its release notes](docs/releases/v0.7.0.md) before upgrading. The 0.7.0 changes pass the unit tests, and the new sharp and fullscreen-off bot checks ran once on a throwaway Paper 26.3 server; the full bot suite and 26.2 and 26.1.2 haven't been run on 0.7.0 yet. Shares and player dots need Posse 0.12.0 or newer when Posse is installed. 0.6.0 makes dots follow Posse whenever it's installed, and turns dots and shares off until Posse has circles set up; read [its release notes](docs/releases/v0.6.0.md) before upgrading. A Posse jar that fails to load counts as installed, so dots and shares fail closed. It passed the unit tests (173) and the live `posse` test (96 checks, one skipped by design) on throwaway Paper 26.1.2, 26.2 and 26.3, with Posse 0.12.0 and the released 0.11.4. The rest of the live suite wasn't rerun, and it hasn't been seen in a real game client. 0.5.4 makes shares in the Posse modes check Posse themselves, so they fail closed. It passed the unit tests (136), the live `posse` test (68 checks, one skipped by design, with the real Posse 0.11.4) and the live `share` group (31 checks) on throwaway Paper 26.1.2, 26.2 and 26.3; the rest of the live suite wasn't rerun. 0.5.3 adds `players.audience`, so player dots can follow Posse's circles. It passed the unit tests (113), the live `posse` test (46 checks, with the real Posse 0.11.3) and the rest of the live suite (341 checks, one font check skipped) on throwaway Paper 26.1.2, 26.2 and 26.3. It hasn't been seen in a real game client. 0.5.2 makes map mode show the coordinate line where BlueMap has no map, instead of nothing. It passed unit tests and the live `coordsonly` and `dimensions` groups (45 checks) on throwaway Paper 26.2; the full live suite wasn't rerun. 0.5.1 only drops a load-order entry that looped with Posse (unit tests and a server rehearsal on a copy of a live server). 0.5.0 passed the full live suite and the real-Posse test (8 checks) on throwaway Paper 26.3 (337 checks, the client font check skipped), 2026-11-25, and on 26.1.2 and 26.2 (337 each) just before the old share keys were dropped; the config change is covered by unit tests there. 0.3.0 passed a full test suite on live Paper 26.1.2, 26.2 and 26.3 servers with real BlueMap tiles, using a protocol bot. 0.4.1 (the share audience setting) passed it again on 26.3 only, 334 of 335 with the client font check skipped, plus the real Posse test. It hasn't been seen in a real game client yet. See [Testing](#testing).
 
 - Requires Paper 26.1 or newer, Java 25, and a BlueMap version that matches your server (see below). Java Edition only. Paper 1.21.11 and older aren't supported.
 - Works alongside other resource packs, because it never overrides a shader and only adds its own files.
@@ -29,10 +29,11 @@ If BlueMap stores its maps in SQL, set `tiles.source: http`.
 
 | Command | What it does |
 | --- | --- |
-| `/map` | Opens or closes the fullscreen map. Sneak + F does the same. |
+| `/map` | Opens or closes the fullscreen map, if the server has switched it on with `fullscreen.enabled: true`. Sneak + F does the same. It's off by default, and then `/map`, `/map zoom` and Sneak + F only say so in chat. |
 | `/map zoom <n\|in\|out>` | Sets the fullscreen zoom. |
 | `/hud`, `/hud on`, `/hud off` | Toggles the minimap. The choice is saved per player. |
-| `/hud zoom <n\|in\|out>` | Sets blocks per cell: 1, 2, 4, 8, 16, 32 or 64. |
+| `/hud zoom` | Shows your minimap zoom and how many blocks it covers, with buttons to zoom in and out. |
+| `/hud zoom <n\|in\|out>` | Sets the zoom: 1, 2, 4, 8, 16, 32 or 64. See [Zoom and detail](#zoom-and-detail). The choice is saved per player. |
 | `/hud size small\|medium\|large` | Sets the size to 24, 32 or 40 cells. |
 | `/hud offset <x> <y>` | Moves what's showing, centered on x, in GUI pixels from top center. The minimap and the coordinates-only line each keep their own place, so moving one leaves the other where it was. |
 | `/hud corner left\|right\|center` | Moves what's showing to a rough preset position. In coordinates-only mode, `right` puts the line back on its starting place, with its right end fixed. |
@@ -51,12 +52,31 @@ If BlueMap stores its maps in SQL, set `tiles.source: http`.
 
 If another plugin owns a name, BlueMapMini backs off: `/map` to `/worldmap`, then `/bluemapmini map`, and `/hud` to `/minimap`, then `/bluemapmini hud`. It logs which names it got. `/bluemapmini map`, `/bluemapmini hud`, `/bluemapmini:map` and `/bluemapmini:hud` always work. New names apply after a restart.
 
+## Zoom and detail
+
+A zoom level is the number of blocks one cell of a whole-cell map covers, and a medium map is 32 of those cells across. New players start at `hud.zoom`, which is 2.
+
+With `hud.sharp: true`, the default, the map draws twice as many cells each way, each half as wide, so it's the same size on screen and shows the same ground, in more detail. With the default `hud.cell-pixels: 2`, a medium map is 64 GUI pixels wide:
+
+| Zoom | A medium map shows | Each GUI pixel is |
+| --- | --- | --- |
+| 1 | 32 blocks across | half a block: each block is 2 by 2 pixels |
+| 2 | 64 blocks across | one block. The sharpest the map draws. |
+| 4 | 128 blocks across | 2 by 2 blocks, averaged |
+| 8 to 64 | 256 to 2048 blocks across | a sample of BlueMap's coarser tiles |
+
+Small and large maps show three quarters and five quarters as much.
+
+**Zoom 2 is as sharp as it gets.** BlueMap's low-res tiles store one color per block at their finest level, and its high-res tiles are 3D models this plugin can't read, so there's nothing finer to show. A font glyph can't be narrower than one GUI pixel either, which is 3 by 3 screen pixels at GUI scale 3. Drawing finer than that would need a different resource pack design.
+
+**What it costs.** A sharp map has four times as many cells, so each update is bigger: about 2.2 KB compressed on average for a medium map walking over generated terrain at zoom 2, against 1.3 KB with whole cells, and up to 2.6 KB. Building one takes well under a millisecond. At zoom 2 a sharp map also changes every block a player walks, where a whole-cell map changes every 2 blocks, but updates stay capped at 4 a second. `hud.sharp: false` brings back whole cells. It needs an even `hud.cell-pixels`; with an odd one the map uses whole cells and the console says so.
+
 ## Permissions
 
 | Permission | Default | Allows |
 | --- | --- | --- |
 | `bluemapmini.use` | everyone | Seeing the map at all. Removing it hides everything for that group. |
-| `bluemapmini.fullscreen` | everyone | The fullscreen map. |
+| `bluemapmini.fullscreen` | everyone | The fullscreen map, once `fullscreen.enabled` is true. |
 | `bluemapmini.seeplayers` | everyone | Other players on the map. `players.audience` can narrow who shows up. |
 | `bluemapmini.share.send` | everyone | Sharing your coordinates with `/hud share`. |
 | `bluemapmini.share.receive` | everyone | Receiving coordinates other players share. |
@@ -147,7 +167,9 @@ The plugin sends its pack alongside any others using the multi-pack API, and pla
 - **Other boss bars:** the minimap hides for Adventure boss bars, registered Bukkit bars and the Wither and Ender Dragon. A bar made with Bukkit's unregistered `createBossBar` can't be detected, so the minimap stays up and the two share the screen.
 - **Clock:** it shows the in-game time of the world you're in, in steps of `hud.clock.step-minutes`. It doesn't show in worlds where time stands still: the Nether, the End, and any world with the `advance_time` game rule off, such as the Waycave's cave.
 - **Coordinates:** the coordinate line is part of the minimap, so it hides whenever the minimap does, including during boss fights and with `/hud off`. Where BlueMap has no map, both modes show the coordinate line alone, with the same rules. In map mode `/hud hide coords` keeps it hidden there too, and when a map appears later, or the player walks into a world with one, the minimap comes back without a restart (BlueMapMini checks a mapless world again every 10 seconds). The fullscreen map always shows it.
-- **Vertical position:** `/hud offset y` moves in whole map cells, up to `hud.max-offset-y`.
+- **Vertical position:** `/hud offset y` moves in whole map cells, up to `hud.max-offset-y`. With the sharp map a cell is 1 GUI pixel at the default cell size.
+- **Fullscreen map:** off by default since 0.7.0, because at its size it's too coarse to help. `fullscreen.enabled: true` turns it back on. While it's off, the resource pack still carries its font, so turning it on needs no new download.
+- **Detail:** one block per GUI pixel at most. See [Zoom and detail](#zoom-and-detail).
 - **Action bar mode:** the map sits above the hotbar and can flicker if another plugin also uses the action bar. The fullscreen map still uses a boss bar.
 - **Other pink boss bars:** the pack makes one boss bar color transparent, so another plugin's bar in that color disappears too. Choose a color with `pack.boss-bar-color` that nothing else uses.
 - **Repeated pack wipes:** the pack is re-sent once per session. If another plugin clears packs again, the map stays hidden for that player until they rejoin. This is what stops two plugins fighting in a loop.

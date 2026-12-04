@@ -133,7 +133,8 @@ async function joinAll(names) {
     fs.copyFileSync(newJar, installed);
     fs.mkdirSync(s.path('plugins', 'Posse'), { recursive: true });
     fs.writeFileSync(s.path('plugins', 'Posse', 'config.yml'), SHARE_CONFIG);
-    s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse', 'share.cooldown-seconds': 0 });
+    // Dots are counted in whole cells, and one check opens the fullscreen map, so both are set rather than shipped.
+    s.setConfig({ 'share.audience': 'posse', 'players.audience': 'posse', 'share.cooldown-seconds': 0, 'hud.sharp': false, 'fullscreen.enabled': true });
     await s.start(); await sleep(4000);
     check('The log says dots follow Posse, with no warning', /Player dots: only players who share a Posse circle \(Posse is installed and players\.audience follows Posse\)\.$/m.test(s.log) && !OFF_WARNING.test(s.log), (s.log.match(/Player dots: .*/) || [])[0]);
     const posseVersion = (s.log.match(/Enabling Posse v(\S+)/) || [])[1];

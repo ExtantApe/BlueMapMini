@@ -2,6 +2,27 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-12-04: Fullscreen map off by default, and the sharp minimap (0.7.0, D464, K1026)
+
+The fullscreen-off rule is meant to fail closed (anything but `true` is off), so it's covered by unit and bot tests. Unit tests pass. The live `sharp` and `fullscreenoff` groups ran once on throwaway Paper 26.3: 39 of 44 passed, and the 5 that failed were test mistakes (the player wasn't teleported to the spot being checked), fixed and not yet rerun. The full suite, `loadsharp` and 26.2 and 26.1.2 haven't been run on 0.7.0 yet.
+
+| Promise | Covered by |
+| --- | --- |
+| The fullscreen map is off as shipped, with no `fullscreen.enabled` line, and with any value but `true` | `RenderTest.fullscreenIsOffUnlessTheConfigSaysTrue`; live `fullscreenoff`: the shipped config, and the same config with the line removed |
+| While it's off, `/map`, `/map zoom` and Sneak + F give one chat line and nothing else: no fullscreen frame, no extra boss bar, no zoom change, the minimap stays | live `fullscreenoff`, each checked for the line, frames, bar count and the minimap still showing; F without sneaking says nothing |
+| Help says it's off; `/hud` and its zoom still work | live `fullscreenoff` |
+| Switching it off with a reload closes an open fullscreen map | live `fullscreenoff`, with no fullscreen frame afterwards |
+| `true` still opens it, and every existing fullscreen check still passes | live `fullscreenoff`, and the existing groups, which now set `fullscreen.enabled: true` |
+| `hud.sharp` defaults on, a missing line means on, odd cell sizes and a font that can't fit fall back to whole cells with a warning | `RenderTest.sharpIsOnByDefaultAndNeedsAnEvenCellSize`, `aSharpMinimapThatDoesNotFitFallsBackToWholeCells`; live `sharp`: the console lines for sharp, `false` and cell size 3 |
+| Every zoom and size shows the same ground, sharp or not | `RenderTest.everyZoomShowsTheSameWorldSharpOrNot` |
+| Every block lands on its own pixel at zoom 2, and 2 by 2 at zoom 1, on both sides of 0 | `RenderTest.aSharpMinimapDrawsEveryBlockAtItsOwnPixel` (simulated client), `mapIsPixelPerfectInEveryConfiguration` (sharp and not, cells 1 to 4, both channels); live `sharp`: zooms 1, 2, 4, 8 and 64 and all three sizes, cell for cell against BlueMap's tiles |
+| The sharp map is centred, nets to zero, and the arrow is in the middle | live `sharp` |
+| The zoom line says blocks across, and says "sharpest" only where it's true | `RenderTest.theZoomLineSaysWhereTheSharpestViewIs`; live `sharp` for `/hud zoom`, the buttons and zoom 1 |
+| Updates stay at most 4 a second and nothing is sent standing still | live `sharp` walk; `loadsharp` with 20 players |
+| Update size and build time | `RenderTest.sharpUpdatesStayInBudget` (under 16 KB, under 1 ms); live `sharp` and `loadsharp` |
+
+Gaps skipped: pressing the zoom buttons. The bot can't click chat, and they run `/bluemapmini:hud zoom in` and `out`, which are tested. Sneak + F with a real crouch: bots can't crouch visibly, so the server sees the sneak flag from the input packet, the same way the existing Sneak + F checks do.
+
 ## 2026-12-03: Trust-and-safety review fixes for 0.6.0 (K998)
 
 Kids' safety and fail-closed checks, so always covered. Unit tests passed (173, 16 new). `test/live/posse.js` passed 96/96 (one skipped by design) on throwaway Paper 26.1.2, 26.2 and 26.3 with Posse 0.12.0 from its branch and the released 0.11.4.

@@ -755,6 +755,8 @@ class RenderTest {
         int i = 0;
         for (HudConfig config : new HudConfig[] {HudConfig.from(off), config()}) {
             HudFonts fonts = new HudFonts(config);
+            System.out.println("Pack, " + (fonts.minimapScale > 1 ? "sharp" : "whole cells") + ": "
+                    + PackBuilder.build(config, fonts, new IconSet(null, Logger.getAnonymousLogger())).zip().length + " bytes");
             try (GridCache cache = new GridCache(new TileStore(new SolidSource()), 64, 600_000, Logger.getAnonymousLogger())) {
                 for (int bpc : new int[] {1, 2}) {
                     for (int z = -1; z <= 0; z++) {

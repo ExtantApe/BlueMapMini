@@ -15,11 +15,18 @@ const packs = new Map();
 let botN = 0;
 const liveBots = []; // Quit after each group, so a crash can't leave a duplicate login behind.
 
-/** The shipped config with this server's ports. The clock is off unless a group turns it on, so idle tests stay idle. */
+/**
+ * The shipped config with this server's ports. The clock is off unless a group turns it on, so idle tests stay idle.
+ * Most groups measure whole cells and use the fullscreen map, so those are on here; the sharp and fullscreenoff groups
+ * test the shipped defaults with shippedConfig.
+ */
 function baseConfig(edits = {}) {
+  shippedConfig({ 'hud.clock.enabled': false, 'share.audience': 'world-group', 'hud.sharp': false, 'fullscreen.enabled': true, ...edits });
+}
+/** The shipped config as it is, with only this server's ports and addresses. */
+function shippedConfig(edits = {}) {
   fs.copyFileSync(path.join(REPO, 'src/main/resources/config.yml'), CFG);
-  // These servers have no Posse, so sharing is turned on without it; the check below covers the default.
-  editYaml(CFG, { 'pack.port': packPort, 'pack.bind': '127.0.0.1', 'tiles.http-url': `http://127.0.0.1:${webPort}`, 'hud.clock.enabled': false, 'share.audience': 'world-group', ...edits });
+  editYaml(CFG, { 'pack.port': packPort, 'pack.bind': '127.0.0.1', 'tiles.http-url': `http://127.0.0.1:${webPort}`, ...edits });
 }
 async function reload(expectPush) {
   const m = s.mark(); s.cmd('bluemapmini reload');
@@ -65,23 +72,23 @@ async function chat(bot, line, re, ms = 3000) {
   if (!re) { await sleep(350); return null; }
   return until(() => bot.chat.slice(at).find((m) => re.test(m)), ms);
 }
-/** Compares the bot's current frame with BlueMap's tiles, cell for cell. */
-function compare(bot, map, bpc, x, z, w, h, step, brightness = 1) {
+/** Compares the bot's current frame with BlueMap's tiles, cell for cell. With magnify 2, each block takes 2 by 2 cells. */
+function compare(bot, map, bpc, x, z, w, h, step, brightness = 1, magnify = 1) {
   const pk = packOf(bot), f = bot.hudFrame(pk); if (!f) return { error: 'no frame' };
   const g = gridOf(f, step); if (!g) return { error: 'no grid' };
   if (g.cols !== w || g.rows !== h) return { error: `grid ${g.cols}x${g.rows}, wanted ${w}x${h}` };
-  const fx = Math.floor(x / bpc) - Math.floor(w / 2), fz = Math.floor(z / bpc) - Math.floor(h / 2);
+  const fx = Math.floor(x / bpc) * magnify - Math.floor(w / 2), fz = Math.floor(z / bpc) * magnify - Math.floor(h / 2);
   let bad = 0, voids = 0, sample = '';
   for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
-    const want = truth.cell(map, bpc, fx + cx, fz + cz, brightness), got = g.cells[cz * w + cx];
+    const want = truth.cell(map, bpc, Math.floor((fx + cx) / magnify), Math.floor((fz + cz) / magnify), brightness), got = g.cells[cz * w + cx];
     if (want === (truth.cell(map, bpc, 99999999, 99999999, brightness))) voids++;
     if (want !== got) { bad++; if (!sample) sample = `(${cx},${cz}) want ${want.toString(16)} got ${got.toString(16)}`; }
   }
   return { bad, voids, total: w * h, gaps: g.gaps, sample, f, g };
 }
-async function expectMap(name, bot, map, bpc, x, z, w, h, step, brightness = 1, wantRendered = true) {
+async function expectMap(name, bot, map, bpc, x, z, w, h, step, brightness = 1, wantRendered = true, magnify = 1) {
   let r;
-  await until(() => { r = compare(bot, map, bpc, x, z, w, h, step, brightness); return r.bad === 0 && !r.error && r.gaps === 0; }, 10000, 200);
+  await until(() => { r = compare(bot, map, bpc, x, z, w, h, step, brightness, magnify); return r.bad === 0 && !r.error && r.gaps === 0; }, 10000, 200);
   r = r || {};
   const rendered = r.total ? r.total - r.voids : 0;
   return check(name, !r.error && r.bad === 0 && r.gaps === 0 && (!wantRendered || rendered > r.total * 0.5),
@@ -620,6 +627,125 @@ const GROUPS = {
     await b.cleanQuit();
   },
 
+  /** K1026: the shipped minimap draws one block per GUI pixel at zoom 2, read back against BlueMap's tiles. */
+  async sharp() {
+    section('Sharp minimap, as shipped (K1026)');
+    shippedConfig(); let m = s.mark(); await reload();
+    const said = await s.waitLog(/Minimap: sharp, 1 GUI pixel per cell, one block per cell from zoom 2\./, 5000, m);
+    check('The console says the minimap is sharp', said, said?.[0]);
+    const b = await join('Tester');
+    s.cmd('op Tester'); await sleep(200);
+    // Zoom keeps meaning blocks per standard cell, so each level shows the same ground as before, in 64 cells a side.
+    for (const [zoom, x, z] of [[1, 40, -30], [2, 40, -30], [2, -7, -7], [4, 17, 9], [8, -60, 50], [64, 0, 0]]) {
+      await tp('Tester', x, 120, z);
+      await chat(b, `/hud zoom ${zoom}`, /Minimap zoom/);
+      const bpc = zoom === 1 ? 1 : zoom / 2, magnify = zoom === 1 ? 2 : 1;
+      await expectMap(`Zoom ${zoom} draws ${bpc} block(s) per cell${magnify > 1 ? ', each block 2 by 2' : ''}, matching the tiles`, b, OVER, bpc, x, z, 64, 64, 1, 1, zoom <= 8, magnify);
+    }
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
+    await tp('Tester', -7, 120, -7);
+    for (const [name, cells] of [['small', 48], ['large', 80], ['medium', 64]]) {
+      await chat(b, `/hud size ${name}`, /size is now/);
+      await expectMap(`Size ${name} draws ${cells} sharp cells`, b, OVER, 1, -7, -7, cells, cells, 1, 1, false);
+    }
+    let f = b.hudFrame(packOf(b)), g = f && gridOf(f, 1);
+    check('The sharp minimap is centred and the same size on screen', g && g.cols * g.step === 64 && Math.abs(g.left + 32) <= 1, g && `left ${g.left}, ${g.cols} cells`);
+    check('It has no missing glyphs and nets to zero', f && f.missing === 0 && f.net === 0, f && `missing ${f.missing}, net ${f.net}`);
+    await tp('Tester', 8, 120, -9, 180);
+    const arrow = await until(() => { const fr = b.hudFrame(packOf(b)), gr = fr && gridOf(fr, 1), a = fr && fr.icons.find((i) => i.icon === 0); return a && iconCell(a, gr); }, 3000);
+    check('The player\'s arrow is at the centre', arrow && arrow.x === 32 && arrow.z === 32, JSON.stringify(arrow));
+    const line = await chat(b, '/hud zoom', /Minimap zoom 2:/);
+    check('/hud zoom alone says the zoom, the blocks across and that it is the sharpest', /Minimap zoom 2: 64 blocks across, one block per pixel, the sharpest it draws\./.test(line || ''), line);
+    check('with buttons to zoom in and out', /\[Zoom in\] \[Zoom out\]/.test(line || ''), line);
+    const inLine = await chat(b, '/hud zoom in', /Minimap zoom 1:/);
+    check('Zoom 1 says how much it shows, and nothing about pixels', /^Minimap zoom 1: 32 blocks across\. \[Zoom in\]/.test(inLine || ''), inLine);
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
+
+    // What sharp costs: the same walk with sharp and whole cells, at zoom 2 with the readout hidden.
+    const walk = async (sharp) => {
+      shippedConfig({ 'hud.sharp': sharp }); await reload();
+      await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+      await chat(b, '/hud hide coords', /Hiding/);
+      await tp('Tester', 0, 120, 0, 180); await sleep(1500);
+      let n = b.frames.length; await sleep(3000);
+      const still = b.frames.length - n;
+      b.barBytes.length = 0; n = b.frames.length;
+      const start = Date.now();
+      for (let i = 1; i <= 40; i++) { await tp('Tester', i, 120, 0, 180); await sleep(90); }
+      await sleep(1000);
+      const secs = (Date.now() - start) / 1000, frames = b.frames.length - n, sizes = b.barBytes.map((x) => x.zlib).sort((p, q) => p - q);
+      const avg = sizes.reduce((a, x) => a + x, 0) / Math.max(1, sizes.length);
+      await chat(b, '/hud show coords', /Showing/);
+      return { still, rate: frames / secs, frames, avg, max: sizes.at(-1) || 0, raw: b.barBytes.reduce((a, x) => a + x.raw, 0) / Math.max(1, b.barBytes.length) };
+    };
+    const whole = await walk(false), sharp = await walk(true);
+    console.log(`  Walking 40 blocks east at zoom 2. Whole cells: ${whole.frames} updates, ${whole.rate.toFixed(1)}/s, ${whole.avg.toFixed(0)} B compressed on average, ${whole.max} B largest, ${whole.raw.toFixed(0)} B raw.`);
+    console.log(`  Sharp: ${sharp.frames} updates, ${sharp.rate.toFixed(1)}/s, ${sharp.avg.toFixed(0)} B compressed on average, ${sharp.max} B largest, ${sharp.raw.toFixed(0)} B raw.`);
+    check('A sharp map standing still sends nothing', sharp.still === 0, sharp.still);
+    check('Walking with a sharp map stays at or under 4 updates a second', sharp.rate <= 4.5, sharp.rate.toFixed(1) + '/s');
+    check('A sharp update stays under 16 KB compressed', sharp.max > 0 && sharp.max < 16 * 1024, sharp.max + ' B');
+
+    // Whole cells come back with hud.sharp false, and with an odd cell size, which warns.
+    shippedConfig({ 'hud.sharp': false }); m = s.mark(); await reload();
+    await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+    check('hud.sharp false says whole cells', /Minimap: 2 GUI pixels per cell\./.test(s.since(m)));
+    await tp('Tester', 0, 120, 0);
+    await expectMap('hud.sharp false draws 32 whole cells at zoom 2', b, OVER, 2, 0, 0, 32, 32, 2);
+    shippedConfig({ 'hud.cell-pixels': 3 }); m = s.mark(); await reload();
+    await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+    check('An odd cell size warns that it can\'t be sharp', /hud\.sharp needs an even hud\.cell-pixels, and it's 3/.test(s.since(m)));
+    await expectMap('and draws whole 3-pixel cells', b, OVER, 2, 0, 0, 32, 32, 3);
+    shippedConfig(); await reload(); await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+    await b.cleanQuit();
+  },
+
+  /** D464: the fullscreen map ships switched off. Asking for it only gets a chat line, and nothing is drawn. */
+  async fullscreenoff() {
+    section('Fullscreen map switched off, as shipped (D464)');
+    const OFF = /^The fullscreen map is switched off on this server\.$/;
+    const fullSince = (b, from) => b.frames.slice(from).filter((fr) => decodeFrame(fr.title, packOf(b)).fontName === 'bluemapmini:full').length;
+    const offLines = (b, from) => b.chat.slice(from).filter((l) => OFF.test(l)).length;
+    const refuses = async (b, what, act) => {
+      const frames = b.frames.length, bars = b.bars.size, at = b.chat.length;
+      await act(); await sleep(1500);
+      const lines = offLines(b, at), full = fullSince(b, frames), hud = b.hudFrame(packOf(b))?.fontName;
+      check(`${what} says it's switched off, once`, lines === 1, `${lines} lines`);
+      check(`${what} draws no fullscreen frame and adds no boss bar, and the minimap stays`, full === 0 && b.bars.size === bars && hud === 'bluemapmini:hud', `${full} full frames, bars ${bars} to ${b.bars.size}, showing ${hud}`);
+    };
+    shippedConfig(); let m = s.mark(); await reload();
+    check('The console says the fullscreen map is off', /Fullscreen map: switched off\./.test(s.since(m)));
+    const b = await join('Tester');
+    await tp('Tester', 0, 120, 0); await until(() => b.hudFrame(packOf(b))?.fontName === 'bluemapmini:hud', 4000);
+    await refuses(b, '/map', () => b.say('/map'));
+    await refuses(b, '/map zoom 4', () => b.say('/map zoom 4'));
+    check('/map zoom changes nothing', !b.chat.some((l) => /Fullscreen zoom is now/.test(l)));
+    await refuses(b, 'Sneak + F', async () => { b.sneak(true); await sleep(200); b.swapF(); await sleep(200); b.sneak(false); });
+    let at = b.chat.length; b.swapF(); await sleep(1200);
+    check('F without sneaking says nothing', offLines(b, at) === 0);
+    const help = await chat(b, '/bluemapmini help', /switched off on this server/);
+    check('Help says the fullscreen map is off', help, help);
+    const zoomed = await chat(b, '/hud zoom 4', /Minimap zoom 4:/);
+    check('/hud zoom still works', zoomed, zoomed);
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
+
+    // An old config written before the setting existed.
+    shippedConfig();
+    const text = fs.readFileSync(CFG, 'utf8'), noKey = text.replace(/(\nfullscreen:\n(?:  #.*\n)*)  enabled: false\n/, '$1');
+    check('The test config really lost its fullscreen.enabled line', noKey !== text && !/\nfullscreen:\n(?:  #.*\n)*  enabled:/.test(noKey));
+    fs.writeFileSync(CFG, noKey); await reload(); await sleep(300);
+    await refuses(b, 'With no fullscreen.enabled line, /map', () => b.say('/map'));
+
+    // Switched on, it works. Switched off while open, it closes and the minimap comes back.
+    shippedConfig({ 'fullscreen.enabled': true }); await reload();
+    await chat(b, '/map');
+    check('fullscreen.enabled true opens it', await until(() => b.hudFrame(packOf(b))?.fontName === 'bluemapmini:full', 4000));
+    shippedConfig(); await reload();
+    check('Switching it off while open closes it and brings the minimap back', await until(() => b.hudFrame(packOf(b))?.fontName === 'bluemapmini:hud', 4000), b.hudFrame(packOf(b))?.fontName);
+    const after = b.frames.length; await sleep(1500);
+    check('and draws no fullscreen frame after that', fullSince(b, after) === 0);
+    await b.cleanQuit();
+  },
+
   async terrain() {
     section('Real terrain matches BlueMap tiles');
     baseConfig(); await reload();
@@ -628,11 +754,11 @@ const GROUPS = {
     await tp('Tester', 40, 120, -30);
     for (const [bpc, x, z] of [[1, 40, -30], [2, 40, -30], [4, 17, 9], [8, -60, 50], [16, 0, 0], [32, 0, 0], [64, 0, 0]]) {
       await tp('Tester', x, 120, z);
-      await chat(b, `/hud zoom ${bpc}`, /zoom is now/);
+      await chat(b, `/hud zoom ${bpc}`, /Minimap zoom/);
       // Lower levels only exist in part of this small world, so don't insist on coverage when zoomed out.
       await expectMap(`Minimap at ${bpc} block(s) per cell`, b, OVER, bpc, x, z, 32, 32, 2, 1, bpc <= 8);
     }
-    await chat(b, '/hud zoom 2', /zoom is now/);
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
     for (const [name, cells] of [['small', 24], ['large', 40], ['medium', 32]]) {
       await chat(b, `/hud size ${name}`, /size is now/);
       await expectMap(`Size ${name} draws ${cells} cells`, b, OVER, 2, 0, 0, cells, cells, 2, 1, false);
@@ -863,7 +989,7 @@ const GROUPS = {
     check('Quick-hide gesture looking down hides the minimap', await gone());
     b.swapF(); check('Doing it again brings it back', await back()); b.sneak(false);
     baseConfig({ 'fullscreen.enabled': false }); await reload(); await sleep(400);
-    const off = await chat(b, '/map', /turned off/);
+    const off = await chat(b, '/map', /switched off on this server/);
     check('fullscreen.enabled false refuses /map', off, off);
     baseConfig(); await reload(); await chat(b, '/hud on'); await b.cleanQuit();
   },
@@ -926,7 +1052,7 @@ const GROUPS = {
     await sleep(1500);
     check('/hud off survives a rejoin', !b.hudFrame(packOf(b)));
     await chat(b, '/hud on', /on/); await until(() => b.hudFrame(packOf(b)), 3000);
-    check('/hud zoom survives a rejoin', (await chat(b, '/hud zoom in', /zoom is now 2/)) !== null);
+    check('/hud zoom survives a rejoin', (await chat(b, '/hud zoom in', /Minimap zoom 2:/)) !== null);
     await chat(b, '/hud zoom 4', /zoom/); await chat(b, '/hud offset 12 8', /moved/);
     await b.cleanQuit();
     await s.stop(); await s.start();
@@ -1184,10 +1310,11 @@ const GROUPS = {
     await tp('Tester', 0, 120, 0);
     const bad = await chat(b, '/hud zoom 3', /Zoom must be/);
     check('A bad zoom value gets a clear message', bad, bad);
-    const low = await chat(b, '/hud zoom in', /zoom is now 1/); await chat(b, '/hud zoom in', /zoom is now 1/);
-    check('Zooming in past the limit stops at 1', low);
+    const low = await chat(b, '/hud zoom in', /Minimap zoom 1:/); const again = await chat(b, '/hud zoom in', /Minimap zoom 1:/);
+    check('Zooming in past the limit stops at 1, and says so', low && /as close as it goes/.test(again || ''), again);
     for (let i = 0; i < 7; i++) await chat(b, '/hud zoom out');
-    check('Zooming out past the limit stops at 64', await chat(b, '/hud zoom out', /zoom is now 64/));
+    const far64 = await chat(b, '/hud zoom out', /Minimap zoom 64:/);
+    check('Zooming out past the limit stops at 64, and says so', /as far out as it goes/.test(far64 || ''), far64);
     await chat(b, '/hud zoom 2', /zoom/);
     const c1 = await s.run('hud on', /Only players/); check('Console gets a clear message from /hud', c1, c1?.[0]);
     const c2 = await s.run('map', /Only players/); check('Console gets a clear message from /map', c2, c2?.[0]);
@@ -1245,9 +1372,15 @@ const GROUPS = {
     await b.cleanQuit();
   },
 
-  async load() {
-    section('Load: 20 players moving');
-    baseConfig(); await reload();
+  async load() { await loadTest(false); },
+  async loadsharp() { await loadTest(true); },
+};
+
+/** 20 moving players. The sharp run uses the shipped minimap, with up to four times the cells per update. */
+async function loadTest(sharp) {
+  {
+    section(`Load: 20 players moving, ${sharp ? 'sharp minimap' : 'whole cells'}`);
+    baseConfig({ 'hud.sharp': sharp }); await reload();
     const bots = [];
     for (let i = 0; i < 20; i++) bots.push(await join(`L${i}`, { settle: 100 }));
     await sleep(2000);
@@ -1269,7 +1402,8 @@ const GROUPS = {
     const avg = sorted.reduce((a, x) => a + x, 0) / Math.max(1, sorted.length), p95 = sorted[Math.floor(sorted.length * 0.95)], max = sorted.at(-1);
     const raw = all.reduce((a, x) => a + x.raw, 0) / Math.max(1, all.length);
     console.log(`  ${all.length} updates in ${dur.toFixed(0)} s. Compressed average ${avg.toFixed(0)} B, 95th percentile ${p95} B, largest ${max} B. Uncompressed average ${raw.toFixed(0)} B.`);
-    check('Updates stay under 5 KB compressed on real terrain with 20 players', p95 < 5120, `p95 ${p95} B, largest ${max} B`);
+    const budget = sharp ? 16 * 1024 : 5 * 1024;
+    check(`Updates stay under ${budget / 1024} KB compressed on real terrain with 20 players`, p95 < budget, `p95 ${p95} B, largest ${max} B`);
     const perBot = all.length / bots.length / dur;
     check('Each player gets at most 4 updates a second', perBot <= 4.2, perBot.toFixed(2) + '/s');
     const dbg = await s.run('bluemapmini debug', /frames (\d+), average build (\d+) us, about (\d+) bytes/);
@@ -1283,8 +1417,8 @@ const GROUPS = {
     await sleep(2000);
     const after = await s.run('bluemapmini debug', /(\d+) sessions/);
     check('All sessions are cleaned up', after && +after[1] === 0, after?.[0]);
-  },
-};
+  }
+}
 
 (async () => {
   console.log(`##### ${label}: ${dir}`);
@@ -1295,12 +1429,12 @@ const GROUPS = {
   await s.start(); await sleep(6000);
   s.cmd('op Tester'); s.cmd('whitelist off'); s.cmd('difficulty easy'); s.cmd('gamerule keep_inventory true');
   for (const c of ['execute in minecraft:overworld run forceload add -32 -32 32 32']) s.cmd(c);
-  const names = only || Object.keys(GROUPS).filter((n) => n !== 'load' && n !== 'clockrate');
+  const names = only || Object.keys(GROUPS).filter((n) => n !== 'load' && n !== 'loadsharp' && n !== 'clockrate');
   for (const n of names) {
     const m = s.mark();
     try { await GROUPS[n](); } catch (e) { check(`Group ${n} finished`, false, e.stack?.slice(0, 400)); }
     for (const bot of liveBots.splice(0)) if (bot.ended === null) await bot.cleanQuit();
-    const hudErrors = s.errors(m).filter((l) => /extantape|\[BlueMapMini\]/.test(l) && !/icons must be|Ignoring|no resource pack|doesn't contain|Could not download pack.public-url \(http:\/\/127.0.0.1:\d+\/custom.zip\)|no theme called sparkles|Theme broken couldn't be loaded|Theme ocean is hard to read|FailDl didn't get the BlueMapMini pack|Coordinate sharing is off: share\.audience follows Posse|share\.audience isn't one of/.test(l));
+    const hudErrors = s.errors(m).filter((l) => /extantape|\[BlueMapMini\]/.test(l) && !/icons must be|Ignoring|no resource pack|doesn't contain|Could not download pack.public-url \(http:\/\/127.0.0.1:\d+\/custom.zip\)|no theme called sparkles|Theme broken couldn't be loaded|Theme ocean is hard to read|hud\.sharp needs an even|FailDl didn't get the BlueMapMini pack|Coordinate sharing is off: share\.audience follows Posse|share\.audience isn't one of/.test(l));
     check(`No BlueMapMini errors during ${n}`, hudErrors.length === 0, hudErrors[0]?.slice(0, 200) || '');
     const drops = s.since(m).split('\n').filter((l) => /lost connection: (?!Disconnected|This server needs|.*resource pack)/.test(l));
     check(`No unexpected disconnects during ${n}`, drops.length === 0, drops[0]?.slice(0, 160) || '');

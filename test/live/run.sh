@@ -3,7 +3,7 @@
 # test fails. See README.md in this folder.
 #
 # Usage: test/live/run.sh <paper version> [test...]
-#   tests: suite (default), suite:<group,group>, packurl, storage, load, backoff, posse (needs BMM_POSSE_JAR;
+#   tests: suite (default), suite:<group,group>, packurl, storage, load, loadsharp, backoff, posse (needs BMM_POSSE_JAR;
 #          BMM_POSSE_OLD_JAR, a Posse 0.11.x jar, adds the older-Posse check)
 #   e.g.   test/live/run.sh 26.3 suite packurl storage load backoff
 set -euo pipefail
@@ -16,7 +16,7 @@ PACK_PORT=${BMM_PACK_PORT:-8193}
 WEB_PORT=${BMM_WEB_PORT:-8123}
 HOST_PORT=${BMM_HOST_PORT:-8293}
 
-VERSION=${1:?Usage: run.sh <paper version> [suite|suite:<groups>|packurl|storage|load|backoff ...]}
+VERSION=${1:?Usage: run.sh <paper version> [suite|suite:<groups>|packurl|storage|load|loadsharp|backoff ...]}
 shift
 TESTS=("${@:-suite}")
 
@@ -93,6 +93,7 @@ for test in "${TESTS[@]}"; do
     suite) node suite.js "$VERSION" "$NAME" "$PAPER" "$PORT" "$PACK_PORT" "$WEB_PORT" world_the_nether > "$log" 2>&1 || status=1 ;;
     suite:*) node suite.js "$VERSION" "$NAME" "$PAPER" "$PORT" "$PACK_PORT" "$WEB_PORT" world_the_nether "${test#suite:}" > "$log" 2>&1 || status=1 ;;
     load) node suite.js "$VERSION" "$NAME" "$PAPER" "$PORT" "$PACK_PORT" "$WEB_PORT" world_the_nether load > "$log" 2>&1 || status=1 ;;
+    loadsharp) node suite.js "$VERSION" "$NAME" "$PAPER" "$PORT" "$PACK_PORT" "$WEB_PORT" world_the_nether loadsharp > "$log" 2>&1 || status=1 ;;
     packurl) node packurl.js "$VERSION" "$NAME" "$PAPER" "$PORT" "$PACK_PORT" "$WEB_PORT" "$HOST_PORT" > "$log" 2>&1 || status=1 ;;
     storage) node storage.js "$NAME" "$PAPER" "$PORT" "$WEB_PORT" "$PACK_PORT" > "$log" 2>&1 || status=1 ;;
     backoff) node backoff.js "$NAME" "$PAPER" "$PORT" "$CONFLICT_JAR" > "$log" 2>&1 || status=1 ;;
