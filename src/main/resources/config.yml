@@ -20,14 +20,27 @@ hud:
   update-ticks: 5
   # small, medium or large (24, 32 or 40 cells).
   size: medium
-  # Blocks per cell. One of 1, 2, 4, 8, 16, 32, 64.
+  # The zoom new players start at: 1, 2, 4, 8, 16, 32 or 64, the blocks one standard cell covers. A medium map
+  # shows 32 times that many blocks across. Players change their own with /hud zoom, and it's saved.
   zoom: 2
-  # GUI pixels per cell. Changing this rebuilds the resource pack.
+  # GUI pixels per standard cell. The map's size on screen is its cells times this. Changing it rebuilds the pack.
   cell-pixels: 2
-  # Starting offset from the top centre of the screen, in GUI pixels.
+  # Draws each standard cell as four half-size cells, so zoom 2 shows one block per GUI pixel, the most detail
+  # BlueMap's tiles hold. Each update carries up to four times as many cells. Needs an even cell-pixels.
+  # false goes back to whole cells. Changing it rebuilds the pack.
+  sharp: true
+  # Where the minimap starts, in GUI pixels from the top centre of the screen. Its top edge is already 11 pixels
+  # below the top of the screen at 0, and offset-y adds to that. Players move it with /hud offset or /hud corner.
   offset-x: 0
-  offset-y: 0
-  # Largest /hud offset y a player may use. Changing this rebuilds the pack.
+  offset-y: 4
+  # Where the coordinate line sits in coordinates-only mode (/hud mode coords). Each mode keeps its own place.
+  # coords-right-edge is where the line's right end sits, in GUI pixels right of centre, so longer coordinates
+  # grow to the left. 205 keeps it on screen at 1280x720 with GUI scale 3, the narrowest common setup.
+  # /hud corner right in coordinates mode puts a player back on it; /hud offset gives them their own place.
+  coords-right-edge: 205
+  coords-offset-y: 0
+  # Largest /hud offset y a player may use, and the largest offset-y above. Changing this rebuilds the pack;
+  # the two starting offsets don't.
   max-offset-y: 64
   # How far left or right of centre /hud corner moves the map.
   corner-x: 170
@@ -40,7 +53,8 @@ hud:
   theme: classic
   clock:
     # A small clock and the in-game time after the coordinates, in 24-hour time. It's hidden where time
-    # stands still, such as the Nether. Players can hide it with /hud hide clock.
+    # stands still: the Nether, the End, and any world with the advance_time game rule off. Players can hide
+    # it with /hud hide clock.
     enabled: true
     # In-game minutes between clock changes, rounded up to divide the hour: 1, 2, 3, 4, 5, 6, 10, 12, 15,
     # 20, 30 or 60. An in-game minute is under a second, so small steps send more updates while players stand still.
@@ -63,7 +77,9 @@ commands:
   hud-names: [hud, minimap]
 
 fullscreen:
-  enabled: true
+  # The fullscreen map is off unless this says true. While it's off, /map, /map zoom and Sneak + F only say so in
+  # chat, and nothing is drawn. A config without this line counts as off.
+  enabled: false
   # Sneak + F opens and closes the map.
   sneak-swap-toggle: true
   width: 96

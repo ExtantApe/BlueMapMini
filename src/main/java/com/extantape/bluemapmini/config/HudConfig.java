@@ -16,6 +16,19 @@ public record HudConfig(
     public static final int[] ZOOM_LEVELS = {1, 2, 4, 8, 16, 32, 64};
     /** In-game minutes between clock changes. See docs/decisions.md for why. */
     public static final int CLOCK_STEP_DEFAULT = 5;
+    /**
+     * Where the minimap starts, in GUI pixels from the top centre of the screen (K1032). Its top edge already sits
+     * 11 pixels below the top of the screen at 0, because that's where the boss bar's text goes; 4 more gives it room.
+     */
+    public static final int OFFSET_X_DEFAULT = 0;
+    public static final int OFFSET_Y_DEFAULT = 4;
+    /**
+     * Where the coordinate line's right end sits in coordinates-only mode, in GUI pixels right of centre, on the top
+     * line. Longer coordinates grow to the left, so the line stays on screen at 1280x720 with GUI scale 3, where the
+     * edge is 213 pixels out. Chosen by the owner, 2026-12-04.
+     */
+    public static final int COORDS_RIGHT_EDGE_DEFAULT = 205;
+    public static final int COORDS_OFFSET_Y_DEFAULT = 0;
 
     public enum Channel { BOSS_BAR, ACTION_BAR }
 
@@ -66,9 +79,10 @@ public record HudConfig(
                         int cacheChunks, Map<String, String> mapOverrides) {}
 
     public record Hud(boolean enabledByDefault, Channel channel, int updateTicks, int size, int zoom,
-                      int cellPixels, int offsetX, int offsetY, int maxOffsetY, int cornerX, boolean coords, boolean coordsOnlyByDefault,
+                      int cellPixels, int offsetX, int offsetY, int coordsRightEdge, int coordsOffsetY, int maxOffsetY, int cornerX, boolean coords, boolean coordsOnlyByDefault,
                       int colorStep, int voidColor, boolean hideWhileFullscreen, boolean hideForOtherBossBar,
-                      boolean hideInSpectator, boolean quickHideGesture, String theme, boolean clock, int clockStepMinutes) {}
+                      boolean hideInSpectator, boolean quickHideGesture, String theme, boolean clock, int clockStepMinutes,
+                      boolean sharp) {}
 
     public record Commands(List<String> mapNames, List<String> hudNames) {}
 
@@ -99,6 +113,8 @@ public record HudConfig(
                 Math.max(16, c.getInt("tiles.cache-chunks", 512)),
                 Map.copyOf(overrides));
 
+        // A starting offset below the largest one players may use would be cut short by the pack, so it's capped too.
+        int maxOffsetY = clamp(c.getInt("hud.max-offset-y", 64), 0, 256);
         Hud hud = new Hud(
                 c.getBoolean("hud.enabled-by-default", true),
                 "action-bar".equalsIgnoreCase(c.getString("hud.channel")) ? Channel.ACTION_BAR : Channel.BOSS_BAR,
@@ -106,9 +122,11 @@ public record HudConfig(
                 sizeCells(c.getString("hud.size", "medium")),
                 nearestZoom(c.getInt("hud.zoom", 2)),
                 clamp(c.getInt("hud.cell-pixels", 2), 1, 8),
-                c.getInt("hud.offset-x", 0),
-                Math.max(0, c.getInt("hud.offset-y", 0)),
-                clamp(c.getInt("hud.max-offset-y", 64), 0, 256),
+                c.getInt("hud.offset-x", OFFSET_X_DEFAULT),
+                clamp(c.getInt("hud.offset-y", OFFSET_Y_DEFAULT), 0, maxOffsetY),
+                c.getInt("hud.coords-right-edge", COORDS_RIGHT_EDGE_DEFAULT),
+                clamp(c.getInt("hud.coords-offset-y", COORDS_OFFSET_Y_DEFAULT), 0, maxOffsetY),
+                maxOffsetY,
                 c.getInt("hud.corner-x", 170),
                 c.getBoolean("hud.coords", true),
                 "coords".equalsIgnoreCase(c.getString("hud.default-mode", "map")),
@@ -120,14 +138,17 @@ public record HudConfig(
                 c.getBoolean("hud.auto-hide.quick-hide-gesture", false),
                 c.getString("hud.theme", "classic").toLowerCase(Locale.ROOT),
                 c.getBoolean("hud.clock.enabled", true),
-                clockStep(c.getInt("hud.clock.step-minutes", CLOCK_STEP_DEFAULT)));
+                clockStep(c.getInt("hud.clock.step-minutes", CLOCK_STEP_DEFAULT)),
+                // Half-size cells, so the minimap draws one block per GUI pixel at zoom 2 (K1026). On when missing.
+                c.getBoolean("hud.sharp", true));
 
         Commands commands = new Commands(
                 nonEmpty(c.getStringList("commands.map-names"), List.of("map", "worldmap")),
                 nonEmpty(c.getStringList("commands.hud-names"), List.of("hud", "minimap")));
 
+        // Off unless the config switches it on (owner, 2026-12-04, D464). An older config without the key is off too.
         Fullscreen fullscreen = new Fullscreen(
-                c.getBoolean("fullscreen.enabled", true),
+                c.contains("fullscreen.enabled", true) && c.getBoolean("fullscreen.enabled", false),
                 c.getBoolean("fullscreen.sneak-swap-toggle", true),
                 clamp(c.getInt("fullscreen.width", 96), 16, 192),
                 clamp(c.getInt("fullscreen.height", 54), 16, 108),

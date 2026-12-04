@@ -10,7 +10,13 @@ public final class PlayerSettings {
     private static final NamespacedKey KEY = new NamespacedKey("bluemapmini", "settings");
     /** The theme is a name, so it survives themes being added or removed. */
     private static final NamespacedKey THEME_KEY = new NamespacedKey("bluemapmini", "theme");
-    private static final int FORMAT = 3;
+    private static final int FORMAT = 5;
+    /** Saved before the coordinate line could be pinned by its right end. */
+    private static final int FORMAT_CENTRED_COORDS = 4;
+    /** Format 4's starting place for the coordinate line, which only test builds used. */
+    private static final int FORMAT_CENTRED_COORDS_DEFAULT_X = 160;
+    /** Saved before coordinates-only mode had its own position. */
+    private static final int FORMAT_ONE_OFFSET = 3;
     /** Saved before the clock and shares existed. */
     private static final int FORMAT_WITHOUT_CLOCK = 2;
     /** Saved before coordinates-only mode existed. */
@@ -20,8 +26,17 @@ public final class PlayerSettings {
     public int zoom;
     public int fullscreenZoom;
     public int size;
+    /** Where the minimap sits, from the top centre of the screen in GUI pixels. */
     public int offsetX;
     public int offsetY;
+    /**
+     * Where the coordinate line sits in coordinates-only mode. Each mode keeps its own place. When pinned right,
+     * coordsOffsetX is where the line's right end sits and follows the server's coords-right-edge; otherwise it's
+     * where the line's centre sits, as the player chose.
+     */
+    public int coordsOffsetX;
+    public int coordsOffsetY;
+    public boolean coordsPinnedRight;
     public boolean showCoords;
     public boolean showPlayers = true;
     public boolean showMarkers = true;
@@ -41,20 +56,47 @@ public final class PlayerSettings {
         settings.size = config.hud().size();
         settings.offsetX = config.hud().offsetX();
         settings.offsetY = config.hud().offsetY();
+        settings.coordsOffsetX = config.hud().coordsRightEdge();
+        settings.coordsOffsetY = config.hud().coordsOffsetY();
+        settings.coordsPinnedRight = true;
         settings.showCoords = config.hud().coords();
         settings.coordsOnly = config.hud().coordsOnlyByDefault();
 
         int[] saved = data.get(KEY, PersistentDataType.INTEGER_ARRAY);
         boolean known = saved != null && (saved.length == 10 && saved[0] == FORMAT_WITHOUT_MODE
                 || saved.length == 11 && saved[0] == FORMAT_WITHOUT_CLOCK
-                || saved.length == 13 && saved[0] == FORMAT);
+                || saved.length == 13 && saved[0] == FORMAT_ONE_OFFSET
+                || saved.length == 15 && saved[0] == FORMAT_CENTRED_COORDS
+                || saved.length == 16 && saved[0] == FORMAT);
         if (known) {
             settings.enabled = saved[1] != 0;
             settings.zoom = HudConfig.nearestZoom(saved[2]);
             settings.fullscreenZoom = HudConfig.nearestZoom(saved[3]);
             settings.size = saved[4];
-            settings.offsetX = saved[5];
-            settings.offsetY = saved[6];
+            if (saved[0] == FORMAT) {
+                settings.offsetX = saved[5];
+                settings.offsetY = saved[6];
+                settings.coordsOffsetY = saved[14];
+                // A pinned line follows the server's setting, so only a player's own place is read back.
+                settings.coordsPinnedRight = saved[15] != 0;
+                if (!settings.coordsPinnedRight) settings.coordsOffsetX = saved[13];
+            } else if (saved[0] == FORMAT_CENTRED_COORDS) {
+                settings.offsetX = saved[5];
+                settings.offsetY = saved[6];
+                settings.coordsOffsetY = saved[14];
+                // Format 4 centred the line. Its starting place, 160, 0, gets the pinned default; a place the
+                // player chose stays exactly where it was.
+                if (saved[13] != FORMAT_CENTRED_COORDS_DEFAULT_X || saved[14] != 0) {
+                    settings.coordsOffsetX = saved[13];
+                    settings.coordsPinnedRight = false;
+                }
+            } else if (saved[5] != 0 || saved[6] != 0) {
+                // Older versions kept one position for both modes. A player who moved it keeps it in both, so
+                // nothing jumps. 0, 0 was the old default, so it gets the new defaults.
+                settings.offsetX = settings.coordsOffsetX = saved[5];
+                settings.offsetY = settings.coordsOffsetY = saved[6];
+                settings.coordsPinnedRight = false;
+            }
             settings.showCoords = saved[7] != 0;
             settings.showPlayers = saved[8] != 0;
             settings.showMarkers = saved[9] != 0;
@@ -70,11 +112,40 @@ public final class PlayerSettings {
         return settings;
     }
 
+    /** The position of whatever is showing: the minimap, or the coordinate line in coordinates-only mode. */
+    public int currentOffsetX() { return coordsOnly ? coordsOffsetX : offsetX; }
+    public int currentOffsetY() { return coordsOnly ? coordsOffsetY : offsetY; }
+
+    /** Whether the coordinate line is showing and sits by its right end. */
+    public boolean currentPinnedRight() { return coordsOnly && coordsPinnedRight; }
+
+    /**
+     * Moves whatever is showing, centred on x. The other mode keeps its own place. A coordinate line the player moves
+     * is theirs, so it stops following the server's pinned place.
+     */
+    public void moveCurrent(int x, int y) {
+        if (coordsOnly) {
+            coordsOffsetX = x;
+            coordsOffsetY = y;
+            coordsPinnedRight = false;
+        } else {
+            offsetX = x;
+            offsetY = y;
+        }
+    }
+
+    /** Puts the coordinate line back on the pinned place: its right end at rightEdge, so longer numbers grow left. */
+    public void pinCoordsRight(int rightEdge, int y) {
+        coordsOffsetX = rightEdge;
+        coordsOffsetY = y;
+        coordsPinnedRight = true;
+    }
+
     public void save(PersistentDataContainer data) {
         data.set(KEY, PersistentDataType.INTEGER_ARRAY, new int[] {
                 FORMAT, enabled ? 1 : 0, zoom, fullscreenZoom, size, offsetX, offsetY,
                 showCoords ? 1 : 0, showPlayers ? 1 : 0, showMarkers ? 1 : 0, coordsOnly ? 1 : 0, showClock ? 1 : 0,
-                receiveShares ? 1 : 0
+                receiveShares ? 1 : 0, coordsOffsetX, coordsOffsetY, coordsPinnedRight ? 1 : 0
         });
         if (theme == null) data.remove(THEME_KEY);
         else data.set(THEME_KEY, PersistentDataType.STRING, theme);

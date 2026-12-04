@@ -15,11 +15,18 @@ const packs = new Map();
 let botN = 0;
 const liveBots = []; // Quit after each group, so a crash can't leave a duplicate login behind.
 
-/** The shipped config with this server's ports. The clock is off unless a group turns it on, so idle tests stay idle. */
+/**
+ * The shipped config with this server's ports. The clock is off unless a group turns it on, so idle tests stay idle.
+ * Most groups measure whole cells and use the fullscreen map, so those are on here; the sharp and fullscreenoff groups
+ * test the shipped defaults with shippedConfig.
+ */
 function baseConfig(edits = {}) {
+  shippedConfig({ 'hud.clock.enabled': false, 'share.audience': 'world-group', 'hud.sharp': false, 'fullscreen.enabled': true, ...edits });
+}
+/** The shipped config as it is, with only this server's ports and addresses. */
+function shippedConfig(edits = {}) {
   fs.copyFileSync(path.join(REPO, 'src/main/resources/config.yml'), CFG);
-  // These servers have no Posse, so sharing is turned on without it; the check below covers the default.
-  editYaml(CFG, { 'pack.port': packPort, 'pack.bind': '127.0.0.1', 'tiles.http-url': `http://127.0.0.1:${webPort}`, 'hud.clock.enabled': false, 'share.audience': 'world-group', ...edits });
+  editYaml(CFG, { 'pack.port': packPort, 'pack.bind': '127.0.0.1', 'tiles.http-url': `http://127.0.0.1:${webPort}`, ...edits });
 }
 async function reload(expectPush) {
   const m = s.mark(); s.cmd('bluemapmini reload');
@@ -53,7 +60,8 @@ async function join(name, opts = {}) {
   if (opts.waitPack !== false) await until(() => bot.packBytes, 8000);
   // Settings persist between runs and groups, which is correct, so tests start from known ones.
   if (name === 'Tester' && !opts.keep && !bot.kicked) {
-    for (const c of ['/hud mode map', '/hud theme default', '/hud show clock', '/hud on', '/hud size medium', '/hud zoom 2', '/hud offset 0 0', '/hud show coords', '/hud show players', '/hud show markers', '/map zoom 8']) { bot.say(c); await sleep(120); }
+    // Both modes keep their own place, so both go back to 0, 0, where the tests below measure from.
+    for (const c of ['/hud mode coords', '/hud offset 0 0', '/hud mode map', '/hud theme default', '/hud show clock', '/hud on', '/hud size medium', '/hud zoom 2', '/hud offset 0 0', '/hud show coords', '/hud show players', '/hud show markers', '/map zoom 8']) { bot.say(c); await sleep(120); }
   }
   await sleep(opts.settle ?? 800);
   return bot;
@@ -64,23 +72,23 @@ async function chat(bot, line, re, ms = 3000) {
   if (!re) { await sleep(350); return null; }
   return until(() => bot.chat.slice(at).find((m) => re.test(m)), ms);
 }
-/** Compares the bot's current frame with BlueMap's tiles, cell for cell. */
-function compare(bot, map, bpc, x, z, w, h, step, brightness = 1) {
+/** Compares the bot's current frame with BlueMap's tiles, cell for cell. With magnify 2, each block takes 2 by 2 cells. */
+function compare(bot, map, bpc, x, z, w, h, step, brightness = 1, magnify = 1) {
   const pk = packOf(bot), f = bot.hudFrame(pk); if (!f) return { error: 'no frame' };
   const g = gridOf(f, step); if (!g) return { error: 'no grid' };
   if (g.cols !== w || g.rows !== h) return { error: `grid ${g.cols}x${g.rows}, wanted ${w}x${h}` };
-  const fx = Math.floor(x / bpc) - Math.floor(w / 2), fz = Math.floor(z / bpc) - Math.floor(h / 2);
+  const fx = Math.floor(x / bpc) * magnify - Math.floor(w / 2), fz = Math.floor(z / bpc) * magnify - Math.floor(h / 2);
   let bad = 0, voids = 0, sample = '';
   for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
-    const want = truth.cell(map, bpc, fx + cx, fz + cz, brightness), got = g.cells[cz * w + cx];
+    const want = truth.cell(map, bpc, Math.floor((fx + cx) / magnify), Math.floor((fz + cz) / magnify), brightness), got = g.cells[cz * w + cx];
     if (want === (truth.cell(map, bpc, 99999999, 99999999, brightness))) voids++;
     if (want !== got) { bad++; if (!sample) sample = `(${cx},${cz}) want ${want.toString(16)} got ${got.toString(16)}`; }
   }
   return { bad, voids, total: w * h, gaps: g.gaps, sample, f, g };
 }
-async function expectMap(name, bot, map, bpc, x, z, w, h, step, brightness = 1, wantRendered = true) {
+async function expectMap(name, bot, map, bpc, x, z, w, h, step, brightness = 1, wantRendered = true, magnify = 1) {
   let r;
-  await until(() => { r = compare(bot, map, bpc, x, z, w, h, step, brightness); return r.bad === 0 && !r.error && r.gaps === 0; }, 10000, 200);
+  await until(() => { r = compare(bot, map, bpc, x, z, w, h, step, brightness, magnify); return r.bad === 0 && !r.error && r.gaps === 0; }, 10000, 200);
   r = r || {};
   const rendered = r.total ? r.total - r.voids : 0;
   return check(name, !r.error && r.bad === 0 && r.gaps === 0 && (!wantRendered || rendered > r.total * 0.5),
@@ -102,11 +110,13 @@ const GROUPS = {
   async clock() {
     section('The clock on the coordinate line');
     baseConfig({ 'hud.clock.enabled': true, 'hud.clock.step-minutes': 5 }); await reload();
-    s.cmd('gamerule advance_time false'); s.cmd('time set 6000'); // Tick 6000 is noon.
+    // Time runs, because a world whose time is stopped shows no clock (K1032). Each check sets the time first and
+    // reads it well inside one five-minute step, which takes 83 ticks, about 4 seconds.
+    s.cmd('gamerule advance_time true'); s.cmd('time set 6000'); // Tick 6000 is noon.
     const b = await join('Tester');
     await chat(b, '/hud mode coords'); await tp('Tester', 8, 120, -9, 180, 0);
     // Waits for the position too, so a frame from before the teleport never counts.
-    const at = async (ticks, want) => { s.cmd(`time set ${ticks}`); return until(() => { const r = readoutOf(b); return r && r.line.startsWith('8 120 -9 ') && r.line.endsWith(want) && r; }, 4000); };
+    const at = async (ticks, want, where = '8 120 -9 ') => { s.cmd(`time set ${ticks}`); return until(() => { const r = readoutOf(b); return r && r.line.startsWith(where) && r.line.endsWith(want) && r; }, 3000); };
     let r = await at(6000, '12:00');
     check('Noon reads 12:00 after the coordinates', r && r.line === '8 120 -9 N 12:00', r?.line);
     check('with the sun frame of the default theme', r && r.clocks.length === 1 && r.clocks[0].index === clockGlyph('classic', 720), r && JSON.stringify(r.clocks));
@@ -116,32 +126,56 @@ const GROUPS = {
     check('The plate stays put as the time changes', r && r.plates.map((p) => `${p.x}:${p.width}`).join(',') === plate, r && r.plates.map((p) => `${p.x}:${p.width}`).join(','));
     r = await at(0, '06:00');
     check('Tick 0 is 06:00, sunrise', r && r.clocks[0]?.index === clockGlyph('classic', 360), r?.line);
-    r = await at(6020, '12:00'); // 12:01, so a running clock couldn't reach 12:05 in the next 1.5 seconds either.
+    r = await at(6020, '12:00'); // 12:01, so the running clock can't reach 12:05 in the next 1.5 seconds.
     const before = b.frames.length; await sleep(1500);
     check('Inside one five-minute step nothing new is sent', b.frames.length === before && readoutOf(b).line.endsWith('12:00'), `${b.frames.length - before} frames`);
+    // The clock refreshing by itself in coordinates-only mode, with no command and no movement (K1032).
+    r = await until(() => { const x = readoutOf(b); return x && x.line.endsWith('12:05') && x; }, 6000);
+    check('The clock moves on by itself in coordinates-only mode', r, readoutOf(b)?.line);
     r = await at(6100, '12:05');
     check('The next step shows 12:05', r, readoutOf(b)?.line);
     const hidden = await chat(b, '/hud hide clock', /Hiding the clock/);
     r = await until(() => { const x = readoutOf(b); return x && !/:/.test(x.line) && x.clocks.length === 0 && x; }, 3000);
     check('/hud hide clock removes the clock and the time', hidden && r, readoutOf(b)?.line);
     await chat(b, '/hud show clock', /Showing the clock/);
-    check('/hud show clock brings it back', await until(() => readoutOf(b)?.line.endsWith('12:05'), 3000), readoutOf(b)?.line);
+    check('/hud show clock brings it back', await at(6100, '12:05'), readoutOf(b)?.line);
     s.cmd('execute in minecraft:the_nether run tp Tester 8 70 -9 180 0');
     r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('8 70 -9') && x; }, 5000);
     check('No clock in the Nether, where time stands still', r && r.clocks.length === 0 && !r.line.includes(':'), r?.line);
     s.cmd('execute in minecraft:overworld run tp Tester 8 120 -9 180 0');
-    check('It comes back in the overworld', await until(() => readoutOf(b)?.line.endsWith('12:05'), 5000), readoutOf(b)?.line);
+    check('It comes back in the overworld', await at(6100, '12:05'), readoutOf(b)?.line);
+
+    // A world whose time is stopped, as Waycave stops it in its cave with the advance_time game rule. Before K1032
+    // the clock showed there and never moved, which looked broken.
+    await s.run('bmt mkworld stilltime', /BMT mkworld/, 60000);
+    s.cmd('execute in minecraft:stilltime run time set 6000');
+    s.cmd('execute in minecraft:stilltime run tp Tester 4 100 4 180 0');
+    r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('4 100 4 ') && x.clocks.length === 1 && x; }, 6000);
+    check('Control: in a second world where time runs, the clock shows', r, readoutOf(b)?.line);
+    await s.run('bmt stoptime stilltime on', /BMT stoptime on/, 5000);
+    r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('4 100 4 ') && x.clocks.length === 0 && !x.line.includes(':') && x; }, 4000);
+    check('No clock where time is stopped with advance_time, as in the Waycave', r, readoutOf(b)?.line);
+    await s.run('bmt stoptime stilltime off', /BMT stoptime off/, 5000);
+    r = await until(() => { const x = readoutOf(b); return x && x.line.startsWith('4 100 4 ') && x.clocks.length === 1 && x; }, 4000);
+    check('It comes back when time runs there again', r, readoutOf(b)?.line);
+    await s.run('bmt stoptime stilltime on', /BMT stoptime on/, 5000);
+    s.cmd('execute in minecraft:overworld run tp Tester 8 120 -9 180 0');
+    check('Stopping time in one world leaves the overworld clock alone', await at(6100, '12:05'), readoutOf(b)?.line);
+
     await chat(b, '/hud mode map');
-    r = await until(() => { const x = readoutOf(b); return x && x.frame.runs.length > 0 && x.line.endsWith('12:05') && x; }, 4000);
+    s.cmd('time set 6100');
+    r = await until(() => { const x = readoutOf(b); return x && x.frame.runs.length > 0 && x.line.endsWith('12:05') && x; }, 3000);
     check('The minimap shows the clock too', r && r.clocks.length === 1, r?.line);
     await chat(b, '/map');
-    r = await until(() => { const x = readoutOf(b); return x && x.frame.fontName === 'bluemapmini:full' && x; }, 4000);
-    check('So does the fullscreen map', r && r.clocks.length === 1 && textLines(r.frame).some((l) => l.s.endsWith('12:05')), r && textLines(r.frame).map((l) => l.s).join(' | '));
+    s.cmd('time set 6100');
+    r = await until(() => { const x = readoutOf(b); return x && x.frame.fontName === 'bluemapmini:full' && textLines(x.frame).some((l) => l.s.endsWith('12:05')) && x; }, 3000);
+    check('So does the fullscreen map', r && r.clocks.length === 1, r && textLines(r.frame).map((l) => l.s).join(' | '));
     check('No missing glyphs anywhere', r && r.frame.missing === 0 && r.frame.net === 0, r && `${r.frame.missing} missing`);
     await chat(b, '/map');
     baseConfig({ 'hud.clock.enabled': false }); await reload();
     check('Turning the clock off on the server hides it', await until(() => { const x = readoutOf(b); return x && x.clocks.length === 0 && !x.line.includes(':'); }, 4000), readoutOf(b)?.line);
     await b.cleanQuit();
+    s.cmd('gamerule advance_time false'); // Back to still time for the groups after this one.
   },
 
   async share() {
@@ -286,7 +320,8 @@ const GROUPS = {
   async themes() {
     section('Themes');
     baseConfig({ 'hud.clock.enabled': true }); await reload();
-    s.cmd('gamerule advance_time false'); s.cmd('time set 6000');
+    // Time runs, or the clock hides (K1032). Noon's clock picture lasts three in-game hours, about 3 minutes.
+    s.cmd('gamerule advance_time true'); s.cmd('time set 6000');
     const b = await join('Tester');
     await chat(b, '/hud mode coords'); await tp('Tester', 8, 120, -9, 180, 0);
     const list = await chat(b, '/hud theme', /Themes:/);
@@ -306,6 +341,7 @@ const GROUPS = {
     const bad = await chat(b, '/hud theme sparkles', /no theme called sparkles/);
     check('An unknown theme says what exists', bad && /classic, desert, galaxy, high-contrast/.test(bad), bad);
     await b.cleanQuit();
+    s.cmd('time set 6000');
     const back = await join('Tester', { keep: true });
     check('The choice is saved', await until(() => readoutOf(back)?.clocks[0]?.index === clockGlyph('desert', 720), 5000), JSON.stringify(readoutOf(back)?.clocks));
     const reset = await chat(back, '/hud theme default', /server's theme, Classic/);
@@ -314,6 +350,7 @@ const GROUPS = {
 
     const m = s.mark();
     baseConfig({ 'hud.clock.enabled': true, 'hud.theme': 'galaxy' }); await reload();
+    s.cmd('time set 6000');
     const fresh = await join(`T${Date.now() % 100000}`);
     await chat(fresh, '/hud mode coords');
     check('A new player gets the server\'s default theme', await until(() => readoutOf(fresh)?.clocks[0]?.index === clockGlyph('galaxy', 720), 5000), JSON.stringify(readoutOf(fresh)?.clocks));
@@ -341,6 +378,7 @@ const GROUPS = {
     await o.cleanQuit();
     fs.rmSync(folder, { recursive: true, force: true });
     baseConfig(); await reload();
+    s.cmd('gamerule advance_time false');
   },
 
   async onebar() {
@@ -412,6 +450,59 @@ const GROUPS = {
     check('It is centred on screen', fr.net === 0 && Math.abs(mid) <= 3, `net ${fr.net}, middle ${mid}`);
     check('It sits on a dark plate near the top', fr.plates.length > 0 && fr.plates.every((p) => p.color === 0) && Math.min(...fr.plates.map((p) => p.top)) < 20, `plate top ${Math.min(...fr.plates.map((p) => p.top))}`);
     check('It is far smaller than a map frame', JSON.stringify(b.bars.values().next().value.title).length < 1500, JSON.stringify(b.bars.values().next().value.title).length + ' chars');
+
+    // Where a new player's HUD starts (K1032): the coordinate line with its right end pinned 205 pixels right of
+    // centre on the top line, and the minimap 4 pixels down.
+    const plateTop = (f) => Math.min(...f.plates.map((p) => p.top));
+    const middle = (f) => (Math.min(...f.text.map((t) => t.x)) + Math.max(...f.text.map((t) => t.x + t.adv))) / 2;
+    const plateRight = (f) => Math.max(...f.plates.map((p) => p.x + p.width));
+    const plateLeft = (f) => Math.min(...f.plates.map((p) => p.x));
+    const RIGHT_EDGE = 205;
+    const zeroTop = plateTop(fr), zeroMid = middle(fr);
+    const freshName = `M${Date.now() % 100000}`;
+    let m = await join(freshName);
+    const mOnly = () => { const f = m.hudFrame(packOf(m)); return f && f.runs.length === 0 && f.icons.length === 0 && f.text.length ? f : null; };
+    const gridNow = (bot) => { const f = bot.hudFrame(packOf(bot)); return f && f.runs.length ? gridOf(f, 2) : null; };
+    const mGrid = () => gridNow(m);
+    let g = await until(mGrid, 5000);
+    check('A new player\'s minimap is centred', g && Math.abs(g.left + g.cols * g.step / 2) <= 1, g && `left ${g.left}, ${g.cols} cells`);
+    await chat(m, '/hud mode coords', /only coordinates/);
+    let mf = await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && f; }, 4000);
+    check('A new player\'s coordinate line ends 205 pixels right of centre', mf, mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}, centred zero ${zeroMid}`);
+    check('and on the top line, where offset 0 puts it', mf && plateTop(mf) === zeroTop, mf && `plate top ${plateTop(mf)} vs ${zeroTop}`);
+    // Longer coordinates grow to the left: at the world border the right end stays put and the left end moves.
+    const nearLeft = mf ? plateLeft(mf) : null;
+    await tp(freshName, -29999984, 100, -29999984, 135);
+    const longLine = () => { const f = mOnly(); return f && /^-29999984 \d+ -29999984 /.test(textLines(f)[0]?.s || '') ? f : null; };
+    const bf = await until(longLine, 6000);
+    check('8-digit coordinates keep the right end at 205', bf && Math.abs(plateRight(bf) - RIGHT_EDGE) <= 1, bf ? `plate ${plateLeft(bf)}..${plateRight(bf)}` : `line ${mOnly() && textLines(mOnly())[0]?.s}`);
+    check('and grow to the left, staying right of centre', bf && nearLeft !== null && plateLeft(bf) < nearLeft && plateLeft(bf) > 0, bf && `left ${plateLeft(bf)} vs ${nearLeft}`);
+    await tp(freshName, 8, 120, -9, 180);
+    await until(() => { const f = mOnly(); return f && /^8 120 -9 /.test(textLines(f)[0]?.s || ''); }, 4000);
+    await chat(m, '/hud offset 20 6', /Coordinates moved to 20, 6/);
+    mf = await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && f; }, 4000);
+    check('/hud offset moves the coordinate line', mf && plateTop(mf) - zeroTop === 6, mf && `middle ${middle(mf)}, top +${plateTop(mf) - zeroTop}`);
+    await chat(m, '/hud mode map', /Showing the minimap/);
+    const g2 = await until(() => { const x = mGrid(); return x && g && x.top === g.top && x.left === g.left && x; }, 4000);
+    check('The minimap keeps its own place when the line moves', g2, mGrid() && `top ${mGrid().top} vs ${g?.top}`);
+    await chat(m, '/hud mode coords', /only coordinates/);
+    check('Switching back finds the line where it was left', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1; }, 4000));
+    await m.cleanQuit();
+    m = await join(freshName, { keep: true });
+    check('Both places are saved', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && plateTop(f) - zeroTop === 6; }, 5000));
+    await chat(m, '/hud corner right', /moved right/);
+    check('/hud corner right puts the line back on the pinned right end', await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && plateTop(f) - zeroTop === 6; }, 4000),
+        mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}`);
+    await chat(m, '/hud mode map', /Showing the minimap/);
+    const g3 = await until(() => { const x = mGrid(); return x && g && x.top === g.top && x; }, 4000);
+    check('including the minimap\'s', g3, mGrid() && `top ${mGrid().top} vs ${g?.top}`);
+    await m.cleanQuit();
+    // The minimap 4 pixels below where offset 0 puts it, measured on Tester.
+    await chat(b, '/hud mode map', /Showing the minimap/);
+    const zeroGrid = await until(() => gridNow(b), 4000);
+    check('A new player\'s minimap starts 4 pixels lower than offset 0', zeroGrid && g && g.top - zeroGrid.top === 4, zeroGrid && g && `top ${g.top} vs ${zeroGrid.top}`);
+    await chat(b, '/hud mode coords', /only coordinates/);
+    await until(() => lineOf(), 3000);
     await tp('Tester', 8, 64, -9, 90);
     check('Moving and turning update it', await until(() => lineOf() === '8 64 -9 W', 3000), lineOf());
     await sleep(800); let n = b.frames.length; await tp('Tester', 8, 64, -9, 92); await sleep(1200);
@@ -536,6 +627,125 @@ const GROUPS = {
     await b.cleanQuit();
   },
 
+  /** K1026: the shipped minimap draws one block per GUI pixel at zoom 2, read back against BlueMap's tiles. */
+  async sharp() {
+    section('Sharp minimap, as shipped (K1026)');
+    shippedConfig(); let m = s.mark(); await reload();
+    const said = await s.waitLog(/Minimap: sharp, 1 GUI pixel per cell, one block per cell from zoom 2\./, 5000, m);
+    check('The console says the minimap is sharp', said, said?.[0]);
+    const b = await join('Tester');
+    s.cmd('op Tester'); await sleep(200);
+    // Zoom keeps meaning blocks per standard cell, so each level shows the same ground as before, in 64 cells a side.
+    for (const [zoom, x, z] of [[1, 40, -30], [2, 40, -30], [2, -7, -7], [4, 17, 9], [8, -60, 50], [64, 0, 0]]) {
+      await tp('Tester', x, 120, z);
+      await chat(b, `/hud zoom ${zoom}`, /Minimap zoom/);
+      const bpc = zoom === 1 ? 1 : zoom / 2, magnify = zoom === 1 ? 2 : 1;
+      await expectMap(`Zoom ${zoom} draws ${bpc} block(s) per cell${magnify > 1 ? ', each block 2 by 2' : ''}, matching the tiles`, b, OVER, bpc, x, z, 64, 64, 1, 1, zoom <= 8, magnify);
+    }
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
+    await tp('Tester', -7, 120, -7);
+    for (const [name, cells] of [['small', 48], ['large', 80], ['medium', 64]]) {
+      await chat(b, `/hud size ${name}`, /size is now/);
+      await expectMap(`Size ${name} draws ${cells} sharp cells`, b, OVER, 1, -7, -7, cells, cells, 1, 1, false);
+    }
+    let f = b.hudFrame(packOf(b)), g = f && gridOf(f, 1);
+    check('The sharp minimap is centred and the same size on screen', g && g.cols * g.step === 64 && Math.abs(g.left + 32) <= 1, g && `left ${g.left}, ${g.cols} cells`);
+    check('It has no missing glyphs and nets to zero', f && f.missing === 0 && f.net === 0, f && `missing ${f.missing}, net ${f.net}`);
+    await tp('Tester', 8, 120, -9, 180);
+    const arrow = await until(() => { const fr = b.hudFrame(packOf(b)), gr = fr && gridOf(fr, 1), a = fr && fr.icons.find((i) => i.icon === 0); return a && iconCell(a, gr); }, 3000);
+    check('The player\'s arrow is at the centre', arrow && arrow.x === 32 && arrow.z === 32, JSON.stringify(arrow));
+    const line = await chat(b, '/hud zoom', /Minimap zoom 2:/);
+    check('/hud zoom alone says the zoom, the blocks across and that it is the sharpest', /Minimap zoom 2: 64 blocks across, one block per pixel, the sharpest it draws\./.test(line || ''), line);
+    check('with buttons to zoom in and out', /\[Zoom in\] \[Zoom out\]/.test(line || ''), line);
+    const inLine = await chat(b, '/hud zoom in', /Minimap zoom 1:/);
+    check('Zoom 1 says how much it shows, and nothing about pixels', /^Minimap zoom 1: 32 blocks across\. \[Zoom in\]/.test(inLine || ''), inLine);
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
+
+    // What sharp costs: the same walk with sharp and whole cells, at zoom 2 with the readout hidden.
+    const walk = async (sharp) => {
+      shippedConfig({ 'hud.sharp': sharp }); await reload();
+      await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+      await chat(b, '/hud hide coords', /Hiding/);
+      await tp('Tester', 0, 120, 0, 180); await sleep(1500);
+      let n = b.frames.length; await sleep(3000);
+      const still = b.frames.length - n;
+      b.barBytes.length = 0; n = b.frames.length;
+      const start = Date.now();
+      for (let i = 1; i <= 40; i++) { await tp('Tester', i, 120, 0, 180); await sleep(90); }
+      await sleep(1000);
+      const secs = (Date.now() - start) / 1000, frames = b.frames.length - n, sizes = b.barBytes.map((x) => x.zlib).sort((p, q) => p - q);
+      const avg = sizes.reduce((a, x) => a + x, 0) / Math.max(1, sizes.length);
+      await chat(b, '/hud show coords', /Showing/);
+      return { still, rate: frames / secs, frames, avg, max: sizes.at(-1) || 0, raw: b.barBytes.reduce((a, x) => a + x.raw, 0) / Math.max(1, b.barBytes.length) };
+    };
+    const whole = await walk(false), sharp = await walk(true);
+    console.log(`  Walking 40 blocks east at zoom 2. Whole cells: ${whole.frames} updates, ${whole.rate.toFixed(1)}/s, ${whole.avg.toFixed(0)} B compressed on average, ${whole.max} B largest, ${whole.raw.toFixed(0)} B raw.`);
+    console.log(`  Sharp: ${sharp.frames} updates, ${sharp.rate.toFixed(1)}/s, ${sharp.avg.toFixed(0)} B compressed on average, ${sharp.max} B largest, ${sharp.raw.toFixed(0)} B raw.`);
+    check('A sharp map standing still sends nothing', sharp.still === 0, sharp.still);
+    check('Walking with a sharp map stays at or under 4 updates a second', sharp.rate <= 4.5, sharp.rate.toFixed(1) + '/s');
+    check('A sharp update stays under 16 KB compressed', sharp.max > 0 && sharp.max < 16 * 1024, sharp.max + ' B');
+
+    // Whole cells come back with hud.sharp false, and with an odd cell size, which warns.
+    shippedConfig({ 'hud.sharp': false }); m = s.mark(); await reload();
+    await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+    check('hud.sharp false says whole cells', /Minimap: 2 GUI pixels per cell\./.test(s.since(m)));
+    await tp('Tester', 0, 120, 0);
+    await expectMap('hud.sharp false draws 32 whole cells at zoom 2', b, OVER, 2, 0, 0, 32, 32, 2);
+    shippedConfig({ 'hud.cell-pixels': 3 }); m = s.mark(); await reload();
+    await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+    check('An odd cell size warns that it can\'t be sharp', /hud\.sharp needs an even hud\.cell-pixels, and it's 3/.test(s.since(m)));
+    await expectMap('and draws whole 3-pixel cells', b, OVER, 2, 0, 0, 32, 32, 3);
+    shippedConfig(); await reload(); await until(() => packOf(b) && b.packSha === b.pushes.at(-1).hash, 6000);
+    await b.cleanQuit();
+  },
+
+  /** D464: the fullscreen map ships switched off. Asking for it only gets a chat line, and nothing is drawn. */
+  async fullscreenoff() {
+    section('Fullscreen map switched off, as shipped (D464)');
+    const OFF = /^The fullscreen map is switched off on this server\.$/;
+    const fullSince = (b, from) => b.frames.slice(from).filter((fr) => decodeFrame(fr.title, packOf(b)).fontName === 'bluemapmini:full').length;
+    const offLines = (b, from) => b.chat.slice(from).filter((l) => OFF.test(l)).length;
+    const refuses = async (b, what, act) => {
+      const frames = b.frames.length, bars = b.bars.size, at = b.chat.length;
+      await act(); await sleep(1500);
+      const lines = offLines(b, at), full = fullSince(b, frames), hud = b.hudFrame(packOf(b))?.fontName;
+      check(`${what} says it's switched off, once`, lines === 1, `${lines} lines`);
+      check(`${what} draws no fullscreen frame and adds no boss bar, and the minimap stays`, full === 0 && b.bars.size === bars && hud === 'bluemapmini:hud', `${full} full frames, bars ${bars} to ${b.bars.size}, showing ${hud}`);
+    };
+    shippedConfig(); let m = s.mark(); await reload();
+    check('The console says the fullscreen map is off', /Fullscreen map: switched off\./.test(s.since(m)));
+    const b = await join('Tester');
+    await tp('Tester', 0, 120, 0); await until(() => b.hudFrame(packOf(b))?.fontName === 'bluemapmini:hud', 4000);
+    await refuses(b, '/map', () => b.say('/map'));
+    await refuses(b, '/map zoom 4', () => b.say('/map zoom 4'));
+    check('/map zoom changes nothing', !b.chat.some((l) => /Fullscreen zoom is now/.test(l)));
+    await refuses(b, 'Sneak + F', async () => { b.sneak(true); await sleep(200); b.swapF(); await sleep(200); b.sneak(false); });
+    let at = b.chat.length; b.swapF(); await sleep(1200);
+    check('F without sneaking says nothing', offLines(b, at) === 0);
+    const help = await chat(b, '/bluemapmini help', /switched off on this server/);
+    check('Help says the fullscreen map is off', help, help);
+    const zoomed = await chat(b, '/hud zoom 4', /Minimap zoom 4:/);
+    check('/hud zoom still works', zoomed, zoomed);
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
+
+    // An old config written before the setting existed.
+    shippedConfig();
+    const text = fs.readFileSync(CFG, 'utf8'), noKey = text.replace(/(\nfullscreen:\n(?:  #.*\n)*)  enabled: false\n/, '$1');
+    check('The test config really lost its fullscreen.enabled line', noKey !== text && !/\nfullscreen:\n(?:  #.*\n)*  enabled:/.test(noKey));
+    fs.writeFileSync(CFG, noKey); await reload(); await sleep(300);
+    await refuses(b, 'With no fullscreen.enabled line, /map', () => b.say('/map'));
+
+    // Switched on, it works. Switched off while open, it closes and the minimap comes back.
+    shippedConfig({ 'fullscreen.enabled': true }); await reload();
+    await chat(b, '/map');
+    check('fullscreen.enabled true opens it', await until(() => b.hudFrame(packOf(b))?.fontName === 'bluemapmini:full', 4000));
+    shippedConfig(); await reload();
+    check('Switching it off while open closes it and brings the minimap back', await until(() => b.hudFrame(packOf(b))?.fontName === 'bluemapmini:hud', 4000), b.hudFrame(packOf(b))?.fontName);
+    const after = b.frames.length; await sleep(1500);
+    check('and draws no fullscreen frame after that', fullSince(b, after) === 0);
+    await b.cleanQuit();
+  },
+
   async terrain() {
     section('Real terrain matches BlueMap tiles');
     baseConfig(); await reload();
@@ -544,11 +754,11 @@ const GROUPS = {
     await tp('Tester', 40, 120, -30);
     for (const [bpc, x, z] of [[1, 40, -30], [2, 40, -30], [4, 17, 9], [8, -60, 50], [16, 0, 0], [32, 0, 0], [64, 0, 0]]) {
       await tp('Tester', x, 120, z);
-      await chat(b, `/hud zoom ${bpc}`, /zoom is now/);
+      await chat(b, `/hud zoom ${bpc}`, /Minimap zoom/);
       // Lower levels only exist in part of this small world, so don't insist on coverage when zoomed out.
       await expectMap(`Minimap at ${bpc} block(s) per cell`, b, OVER, bpc, x, z, 32, 32, 2, 1, bpc <= 8);
     }
-    await chat(b, '/hud zoom 2', /zoom is now/);
+    await chat(b, '/hud zoom 2', /Minimap zoom/);
     for (const [name, cells] of [['small', 24], ['large', 40], ['medium', 32]]) {
       await chat(b, `/hud size ${name}`, /size is now/);
       await expectMap(`Size ${name} draws ${cells} cells`, b, OVER, 2, 0, 0, cells, cells, 2, 1, false);
@@ -779,7 +989,7 @@ const GROUPS = {
     check('Quick-hide gesture looking down hides the minimap', await gone());
     b.swapF(); check('Doing it again brings it back', await back()); b.sneak(false);
     baseConfig({ 'fullscreen.enabled': false }); await reload(); await sleep(400);
-    const off = await chat(b, '/map', /turned off/);
+    const off = await chat(b, '/map', /switched off on this server/);
     check('fullscreen.enabled false refuses /map', off, off);
     baseConfig(); await reload(); await chat(b, '/hud on'); await b.cleanQuit();
   },
@@ -842,7 +1052,7 @@ const GROUPS = {
     await sleep(1500);
     check('/hud off survives a rejoin', !b.hudFrame(packOf(b)));
     await chat(b, '/hud on', /on/); await until(() => b.hudFrame(packOf(b)), 3000);
-    check('/hud zoom survives a rejoin', (await chat(b, '/hud zoom in', /zoom is now 2/)) !== null);
+    check('/hud zoom survives a rejoin', (await chat(b, '/hud zoom in', /Minimap zoom 2:/)) !== null);
     await chat(b, '/hud zoom 4', /zoom/); await chat(b, '/hud offset 12 8', /moved/);
     await b.cleanQuit();
     await s.stop(); await s.start();
@@ -1100,10 +1310,11 @@ const GROUPS = {
     await tp('Tester', 0, 120, 0);
     const bad = await chat(b, '/hud zoom 3', /Zoom must be/);
     check('A bad zoom value gets a clear message', bad, bad);
-    const low = await chat(b, '/hud zoom in', /zoom is now 1/); await chat(b, '/hud zoom in', /zoom is now 1/);
-    check('Zooming in past the limit stops at 1', low);
+    const low = await chat(b, '/hud zoom in', /Minimap zoom 1:/); const again = await chat(b, '/hud zoom in', /Minimap zoom 1:/);
+    check('Zooming in past the limit stops at 1, and says so', low && /as close as it goes/.test(again || ''), again);
     for (let i = 0; i < 7; i++) await chat(b, '/hud zoom out');
-    check('Zooming out past the limit stops at 64', await chat(b, '/hud zoom out', /zoom is now 64/));
+    const far64 = await chat(b, '/hud zoom out', /Minimap zoom 64:/);
+    check('Zooming out past the limit stops at 64, and says so', /as far out as it goes/.test(far64 || ''), far64);
     await chat(b, '/hud zoom 2', /zoom/);
     const c1 = await s.run('hud on', /Only players/); check('Console gets a clear message from /hud', c1, c1?.[0]);
     const c2 = await s.run('map', /Only players/); check('Console gets a clear message from /map', c2, c2?.[0]);
@@ -1161,9 +1372,15 @@ const GROUPS = {
     await b.cleanQuit();
   },
 
-  async load() {
-    section('Load: 20 players moving');
-    baseConfig(); await reload();
+  async load() { await loadTest(false); },
+  async loadsharp() { await loadTest(true); },
+};
+
+/** 20 moving players. The sharp run uses the shipped minimap, with up to four times the cells per update. */
+async function loadTest(sharp) {
+  {
+    section(`Load: 20 players moving, ${sharp ? 'sharp minimap' : 'whole cells'}`);
+    baseConfig({ 'hud.sharp': sharp }); await reload();
     const bots = [];
     for (let i = 0; i < 20; i++) bots.push(await join(`L${i}`, { settle: 100 }));
     await sleep(2000);
@@ -1185,7 +1402,8 @@ const GROUPS = {
     const avg = sorted.reduce((a, x) => a + x, 0) / Math.max(1, sorted.length), p95 = sorted[Math.floor(sorted.length * 0.95)], max = sorted.at(-1);
     const raw = all.reduce((a, x) => a + x.raw, 0) / Math.max(1, all.length);
     console.log(`  ${all.length} updates in ${dur.toFixed(0)} s. Compressed average ${avg.toFixed(0)} B, 95th percentile ${p95} B, largest ${max} B. Uncompressed average ${raw.toFixed(0)} B.`);
-    check('Updates stay under 5 KB compressed on real terrain with 20 players', p95 < 5120, `p95 ${p95} B, largest ${max} B`);
+    const budget = sharp ? 16 * 1024 : 5 * 1024;
+    check(`Updates stay under ${budget / 1024} KB compressed on real terrain with 20 players`, p95 < budget, `p95 ${p95} B, largest ${max} B`);
     const perBot = all.length / bots.length / dur;
     check('Each player gets at most 4 updates a second', perBot <= 4.2, perBot.toFixed(2) + '/s');
     const dbg = await s.run('bluemapmini debug', /frames (\d+), average build (\d+) us, about (\d+) bytes/);
@@ -1199,8 +1417,8 @@ const GROUPS = {
     await sleep(2000);
     const after = await s.run('bluemapmini debug', /(\d+) sessions/);
     check('All sessions are cleaned up', after && +after[1] === 0, after?.[0]);
-  },
-};
+  }
+}
 
 (async () => {
   console.log(`##### ${label}: ${dir}`);
@@ -1211,12 +1429,12 @@ const GROUPS = {
   await s.start(); await sleep(6000);
   s.cmd('op Tester'); s.cmd('whitelist off'); s.cmd('difficulty easy'); s.cmd('gamerule keep_inventory true');
   for (const c of ['execute in minecraft:overworld run forceload add -32 -32 32 32']) s.cmd(c);
-  const names = only || Object.keys(GROUPS).filter((n) => n !== 'load' && n !== 'clockrate');
+  const names = only || Object.keys(GROUPS).filter((n) => n !== 'load' && n !== 'loadsharp' && n !== 'clockrate');
   for (const n of names) {
     const m = s.mark();
     try { await GROUPS[n](); } catch (e) { check(`Group ${n} finished`, false, e.stack?.slice(0, 400)); }
     for (const bot of liveBots.splice(0)) if (bot.ended === null) await bot.cleanQuit();
-    const hudErrors = s.errors(m).filter((l) => /extantape|\[BlueMapMini\]/.test(l) && !/icons must be|Ignoring|no resource pack|doesn't contain|Could not download pack.public-url \(http:\/\/127.0.0.1:\d+\/custom.zip\)|no theme called sparkles|Theme broken couldn't be loaded|Theme ocean is hard to read|FailDl didn't get the BlueMapMini pack|Coordinate sharing is off: share\.audience follows Posse|share\.audience isn't one of/.test(l));
+    const hudErrors = s.errors(m).filter((l) => /extantape|\[BlueMapMini\]/.test(l) && !/icons must be|Ignoring|no resource pack|doesn't contain|Could not download pack.public-url \(http:\/\/127.0.0.1:\d+\/custom.zip\)|no theme called sparkles|Theme broken couldn't be loaded|Theme ocean is hard to read|hud\.sharp needs an even|FailDl didn't get the BlueMapMini pack|Coordinate sharing is off: share\.audience follows Posse|share\.audience isn't one of/.test(l));
     check(`No BlueMapMini errors during ${n}`, hudErrors.length === 0, hudErrors[0]?.slice(0, 200) || '');
     const drops = s.since(m).split('\n').filter((l) => /lost connection: (?!Disconnected|This server needs|.*resource pack)/.test(l));
     check(`No unexpected disconnects during ${n}`, drops.length === 0, drops[0]?.slice(0, 160) || '');

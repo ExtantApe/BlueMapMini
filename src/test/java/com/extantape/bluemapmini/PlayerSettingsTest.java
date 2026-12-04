@@ -110,4 +110,117 @@ class PlayerSettingsTest {
         assertEquals(4, old.zoom);
         assertTrue(old.showClock, "They never hid the clock");
     }
+
+    private static final org.bukkit.NamespacedKey KEY = new org.bukkit.NamespacedKey("bluemapmini", "settings");
+
+    @Test
+    void newPlayersStartAtTheNewPlaces() {
+        PlayerSettings fresh = PlayerSettings.load(container(), config(null));
+        assertEquals(0, fresh.offsetX);
+        assertEquals(4, fresh.offsetY, "The minimap starts 4 pixels down (K1032)");
+        assertEquals(205, fresh.coordsOffsetX, "The coordinate line's right end sits 205 pixels right of centre");
+        assertEquals(0, fresh.coordsOffsetY);
+        assertTrue(fresh.coordsPinnedRight, "New players get the pinned line, so long numbers grow left");
+        fresh.coordsOnly = true;
+        assertTrue(fresh.currentPinnedRight());
+        fresh.coordsOnly = false;
+        assertFalse(fresh.currentPinnedRight(), "The minimap is never pinned");
+    }
+
+    @Test
+    void movingTheLineMakesItThePlayersOwnAndCornerRightPinsItAgain() {
+        PersistentDataContainer data = container();
+        PlayerSettings s = PlayerSettings.load(data, config(null));
+        s.coordsOnly = true;
+        s.moveCurrent(40, 6);
+        assertFalse(s.coordsPinnedRight, "A place the player chose is centred on what they typed");
+        s.save(data);
+        PlayerSettings loaded = PlayerSettings.load(data, config(null));
+        assertFalse(loaded.coordsPinnedRight);
+        assertEquals(40, loaded.coordsOffsetX);
+        assertEquals(6, loaded.coordsOffsetY);
+        loaded.pinCoordsRight(205, 6);
+        loaded.save(data);
+        PlayerSettings again = PlayerSettings.load(data, config(null));
+        assertTrue(again.coordsPinnedRight);
+        assertEquals(205, again.coordsOffsetX);
+        assertEquals(6, again.coordsOffsetY);
+    }
+
+    @Test
+    void aPinnedLineFollowsTheServersRightEdge() {
+        PersistentDataContainer data = container();
+        PlayerSettings s = PlayerSettings.load(data, config(null));
+        s.save(data);
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(
+                PlayerSettingsTest.class.getResourceAsStream("/config.yml"), StandardCharsets.UTF_8));
+        yaml.set("hud.coords-right-edge", 190);
+        PlayerSettings loaded = PlayerSettings.load(data, HudConfig.from(yaml));
+        assertTrue(loaded.coordsPinnedRight);
+        assertEquals(190, loaded.coordsOffsetX, "An admin's new right edge reaches players who never moved the line");
+    }
+
+    @Test
+    void aFormatFourPlaceIsKeptCentredAndItsDefaultTakesThePin() {
+        PersistentDataContainer data = container();
+        // Format 4 (test builds only) centred the line, starting at 160, 0.
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {4, 1, 4, 16, 32, 0, 4, 1, 1, 1, 1, 1, 1, 160, 0});
+        PlayerSettings untouched = PlayerSettings.load(data, config(null));
+        assertTrue(untouched.coordsPinnedRight);
+        assertEquals(205, untouched.coordsOffsetX);
+
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {4, 1, 4, 16, 32, 0, 4, 1, 1, 1, 1, 1, 1, 120, 8});
+        PlayerSettings moved = PlayerSettings.load(data, config(null));
+        assertFalse(moved.coordsPinnedRight, "Saved player positions stay as they are");
+        assertEquals(120, moved.coordsOffsetX);
+        assertEquals(8, moved.coordsOffsetY);
+    }
+
+    @Test
+    void eachModeKeepsItsOwnPlace() {
+        PersistentDataContainer data = container();
+        PlayerSettings s = PlayerSettings.load(data, config(null));
+        s.coordsOnly = true;
+        s.moveCurrent(20, 6);
+        assertEquals(0, s.offsetX, "Moving the line leaves the minimap alone");
+        assertEquals(4, s.offsetY);
+        s.coordsOnly = false;
+        s.moveCurrent(-30, 8);
+        s.save(data);
+        PlayerSettings loaded = PlayerSettings.load(data, config(null));
+        assertEquals(-30, loaded.currentOffsetX());
+        assertEquals(8, loaded.currentOffsetY());
+        loaded.coordsOnly = true;
+        assertEquals(20, loaded.currentOffsetX());
+        assertEquals(6, loaded.currentOffsetY());
+    }
+
+    @Test
+    void anOldSavedPlaceIsKeptInBothModes() {
+        PersistentDataContainer data = container();
+        // The third format had one place for both modes, then the clock and shares.
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {3, 1, 4, 16, 32, -60, 2, 1, 1, 1, 0, 1, 1});
+        PlayerSettings moved = PlayerSettings.load(data, config(null));
+        assertEquals(-60, moved.offsetX);
+        assertEquals(2, moved.offsetY);
+        assertEquals(-60, moved.coordsOffsetX, "A player who moved their HUD finds it in the same place in both modes");
+        assertEquals(2, moved.coordsOffsetY);
+        assertFalse(moved.coordsPinnedRight, "Saved player positions stay as they are, centred where they were");
+    }
+
+    @Test
+    void anOldDefaultPlaceTakesTheNewDefaults() {
+        PersistentDataContainer data = container();
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {3, 1, 4, 16, 32, 0, 0, 1, 1, 1, 1, 1, 1});
+        PlayerSettings old = PlayerSettings.load(data, config(null));
+        assertEquals(4, old.offsetY, "0, 0 was the old default, so it moves with the default");
+        assertEquals(205, old.coordsOffsetX);
+        assertEquals(0, old.coordsOffsetY);
+        assertTrue(old.coordsPinnedRight);
+        assertTrue(old.coordsOnly);
+    }
 }

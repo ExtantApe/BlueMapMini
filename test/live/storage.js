@@ -32,7 +32,7 @@ async function sql() {
     fs.writeFileSync(sqlConf, c);
     fs.rmSync(path.join(ROOT, dir, 'bluemap/maps.db'), { force: true });
     fs.copyFileSync(path.join(REPO, 'src/main/resources/config.yml'), cfgFile);
-    editYaml(cfgFile, { 'tiles.source': 'http', 'tiles.http-url': `http://127.0.0.1:${web}`, 'pack.port': pp });
+    editYaml(cfgFile, { 'tiles.source': 'http', 'tiles.http-url': `http://127.0.0.1:${web}`, 'pack.port': pp, 'hud.sharp': false }); // Compared as 32 whole cells.
     const s = newServer(); await s.start(); await sleep(8000);
     const loaded = !/Failed to load/.test(s.log);
     check('BlueMap loads on SQLite storage', loaded, (s.log.match(/Failed to load![\s\S]{0,240}/) || [''])[0].replace(/\n/g, ' '));

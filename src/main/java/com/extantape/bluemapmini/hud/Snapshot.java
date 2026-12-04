@@ -9,14 +9,24 @@ package com.extantape.bluemapmini.hud;
  * @param theme        the index of the viewer's theme in the theme set
  * @param clockMinutes the time to show, in minutes after midnight and already rounded to the clock's step,
  *                     or -1 for no clock
+ * @param pinRight     in coordinates-only mode, {@code offsetX} is where the line's right end sits, so longer
+ *                     numbers grow to the left; otherwise it's where the line's centre sits
  */
 public record Snapshot(
         String mapId, int blockX, int blockY, int blockZ, float yaw, boolean fullscreen,
         int zoom, int size, int offsetX, int offsetY,
         boolean showCoords, boolean showMarkers,
         int[] otherPlayers, int[] death, boolean pattern, boolean coordsOnly,
-        int theme, int clockMinutes
+        int theme, int clockMinutes, boolean pinRight
 ) {
+    /** A coordinate line centred on its offset. */
+    public Snapshot(String mapId, int blockX, int blockY, int blockZ, float yaw, boolean fullscreen,
+                    int zoom, int size, int offsetX, int offsetY, boolean showCoords, boolean showMarkers,
+                    int[] otherPlayers, int[] death, boolean pattern, boolean coordsOnly, int theme, int clockMinutes) {
+        this(mapId, blockX, blockY, blockZ, yaw, fullscreen, zoom, size, offsetX, offsetY, showCoords, showMarkers,
+                otherPlayers, death, pattern, coordsOnly, theme, clockMinutes, false);
+    }
+
     /** The first theme and no clock. */
     public Snapshot(String mapId, int blockX, int blockY, int blockZ, float yaw, boolean fullscreen,
                     int zoom, int size, int offsetX, int offsetY, boolean showCoords, boolean showMarkers,

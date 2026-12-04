@@ -2,7 +2,7 @@ name: BlueMapMini
 version: '${version}'
 main: com.extantape.bluemapmini.BlueMapMiniPlugin
 api-version: '26.1'
-description: A BlueMap minimap and coordinates HUD, with a fullscreen map, drawn with a resource pack font.
+description: A BlueMap minimap and coordinates HUD drawn with a resource pack font, with an optional fullscreen map.
 website: https://github.com/ExtantApe/BlueMapMini
 # Commands are registered with Brigadier in code, so there is no commands section.
 dependencies:
@@ -17,12 +17,19 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    # Optional, for player dots and shares. Posse loads after this plugin, which is what Posse's own file asks for,
+    # so it can see the share event; declaring the same order here keeps it fixed. It's reached through Bukkit's
+    # services and Posse's own class loader, so it doesn't need the classpath.
+    Posse:
+      load: AFTER
+      required: false
+      join-classpath: false
 permissions:
   bluemapmini.use:
     description: See and control the minimap.
     default: true
   bluemapmini.fullscreen:
-    description: Open the fullscreen map.
+    description: Open the fullscreen map, when the server switches it on.
     default: true
   bluemapmini.seeplayers:
     description: See other players on the map.

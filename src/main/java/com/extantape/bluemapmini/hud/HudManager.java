@@ -11,6 +11,7 @@ import net.kyori.adventure.text.Component;
 import com.extantape.bluemapmini.PossePresence;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.boss.KeyedBossBar;
@@ -147,6 +148,12 @@ public final class HudManager {
         session.lastKey = 0;
     }
 
+    /** Drawn minimap cells per standard cell along a side: 2 when the minimap is sharp, else 1. */
+    public int minimapScale() {
+        FrameBuilder builder = frames;
+        return builder == null ? 1 : builder.minimapScale();
+    }
+
     public void togglePattern(HudSession session) {
         session.pattern = !session.pattern;
         session.lastKey = 0;
@@ -236,7 +243,9 @@ public final class HudManager {
 
     private void closeFullscreenIfExpired(HudSession session) {
         int timeout = config.fullscreen().timeoutSeconds();
-        if (session.fullscreen && timeout > 0 && System.currentTimeMillis() - session.fullscreenOpenedAt > timeout * 1000L) {
+        // A reload that switches the fullscreen map off closes any that are open, so the minimap doesn't stay hidden.
+        boolean switchedOff = !config.fullscreen().enabled();
+        if (session.fullscreen && (switchedOff || timeout > 0 && System.currentTimeMillis() - session.fullscreenOpenedAt > timeout * 1000L)) {
             session.fullscreen = false;
             session.lastKey = 0;
         }
@@ -260,22 +269,35 @@ public final class HudManager {
             death = new int[] {lastDeath.getBlockX(), lastDeath.getBlockZ()};
         }
         return new Snapshot(mapId, location.getBlockX(), location.getBlockY(), location.getBlockZ(), location.getYaw(), full,
-                full ? settings.fullscreenZoom : settings.zoom, settings.size, settings.offsetX, settings.offsetY,
+                full ? settings.fullscreenZoom : settings.zoom, settings.size, settings.currentOffsetX(), settings.currentOffsetY(),
                 settings.showCoords, settings.showMarkers, visiblePlayers(player, session, location), death, session.pattern,
                 coordsLine && !full, frames.themes().resolve(settings.theme),
-                clockMinutes(player.getWorld(), settings));
+                clockMinutes(player.getWorld(), settings), coordsLine && !full && settings.currentPinnedRight());
     }
 
     /**
-     * The time to show, rounded down to the clock's step, or -1 when the clock is off or time stands still,
-     * as in the Nether and the End. Tick 0 is 06:00.
+     * The time to show, rounded down to the clock's step, or -1 when the clock is off or time stands still.
+     * Tick 0 is 06:00.
      */
     private int clockMinutes(World world, PlayerSettings settings) {
-        if (!config.hud().clock() || !settings.showClock || world.isFixedTime()) return -1;
+        if (!config.hud().clock() || !settings.showClock || timeStandsStill(world)) return -1;
         long ticks = Math.floorMod(world.getTime() + 6000, 24000L);
         int minute = (int) (ticks * 1440 / 24000);
         int step = config.hud().clockStepMinutes();
         return minute / step * step;
+    }
+
+    /**
+     * True in the Nether and the End, which have no day, and in a world whose time is stopped with the advance_time
+     * game rule, such as Waycave's cave (K1032). A clock there would sit on one time and look broken.
+     */
+    static boolean timeStandsStill(World world) {
+        return world.isFixedTime() || timeStandsStill(false, world.getGameRuleValue(GameRules.ADVANCE_TIME));
+    }
+
+    /** The same rule from what the world says: a fixed-time dimension, or advance_time off. Unknown counts as running. */
+    static boolean timeStandsStill(boolean fixedTime, Boolean advanceTime) {
+        return fixedTime || Boolean.FALSE.equals(advanceTime);
     }
 
     private int[] visiblePlayers(Player viewer, HudSession session, Location at) {
@@ -358,7 +380,7 @@ public final class HudManager {
                         return;
                     }
                     long start = System.nanoTime();
-                    int cells = snapshot.coordsOnly() ? 0 : snapshot.fullscreen() ? config.fullscreen().width() * config.fullscreen().height() : snapshot.size() * snapshot.size();
+                    int cells = builder.cells(snapshot);
                     if (session.grid.length < cells) session.grid = new int[cells];
                     FrameBuilder.Built built = builder.build(snapshot, session.grid);
                     buildNanos.addAndGet(System.nanoTime() - start);

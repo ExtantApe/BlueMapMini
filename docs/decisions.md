@@ -38,5 +38,39 @@ A kids' safety design from the Games division, built as handed over. No new owne
 - Only `world` and `posse` are accepted, read the way `share.audience` values are (trimmed, any case). Everything else is `posse`, including `off`.
 - A typo never leaves the dots open (from a second safety review, the same day). A key that looks like `audience`, anywhere but `players.audience` and `share.audience`, means `posse`, whatever the right line says. A top-level `audience` is one of these. So is a repeated key. Other unknown keys under `players:` are only warned about. "Looks like" is a choice made in the build: any capitals, and up to two letters wrong, missing, extra or swapped, as the whole key or one word of it, and under `players:` any word starting "aud".
 - The setting is read from `config.yml` itself. Bukkit hands out the jar's defaults for a broken file, which would turn the filter off. A readable file without the key stays `world`.
-- Posse is found by reflection through the services manager, so there's still no load-order entry for it.
+- Posse is found by reflection through the services manager, so there's still no load-order entry for it. (Superseded 2026-12-04: Posse is now declared, loading after BlueMapMini. See below.)
 
+## 2026-12-03: Where the HUD starts, and no clock where time is stopped (K1032)
+
+From the owner via the Head of Games (D432, 2026-12-03).
+
+- **The coordinates-only line starts at 160, 0** (the owner's choice). New keys `hud.coords-offset-x` and `hud.coords-offset-y`. Superseded 2026-12-04 by the right-end pin below.
+- **The minimap starts 4 pixels down** (`hud.offset-y: 4`, two cells), so its top edge is 15 GUI pixels from the top of the screen instead of 11. Chosen by the Games engineer for a comfortable gap that still fits a large map at 1280x720, GUI scale 3.
+- **Each mode keeps its own place.** `/hud offset` and `/hud corner` move whichever is showing. Saved settings move to format 4: an old saved offset that isn't 0, 0 is copied to both modes, and an old 0, 0 (the old default) takes the new defaults.
+- **No pack change.** The pack depends on `hud.max-offset-y` only, so new starting places need no pack rebuild and no client download.
+- **The clock hides where the `advance_time` game rule is off.** The Waycave stops time in its cave on purpose, and the clock showed one time there that never moved, which looked broken. It now follows the existing rule for worlds where time stands still.
+
+## 2026-12-04: The coordinates-only line is pinned by its right end (K1032)
+
+From the owner via the Head of Games (dialog answer "Pin the right end (Recommended)"). The owner first asked for a start that depends on screen width. The server can't see a player's screen size, so this is the option that keeps the line on screen everywhere. Replaces the 160, 0 start above.
+
+- **The line's right end sits 205 GUI pixels right of center** on the top line, and longer coordinates grow to the left. 205 leaves 8 pixels at 1280x720, GUI scale 3 (213 to the edge), and the world border's 8-digit line still stays right of center. `hud.coords-offset-x` is replaced by `hud.coords-right-edge: 205`; it was never released, so no server has it.
+- **Saved player positions stay as they are** (owner). A player who moved the line keeps it centered on their offset. Settings move to format 5 with a pinned flag: format 3 places other than 0, 0 and format 4 places other than the test builds' 160, 0 stay centered; everyone else gets the pin. A pinned player follows the server's `coords-right-edge` if it changes.
+- **`/hud offset` gives the player their own centered place; `/hud corner right` in coordinates-only mode puts the line back on the pin.** Chosen by the Games engineer: offset keeps its documented meaning, and corner right gives players a way back.
+
+
+## 2026-12-04: The fullscreen map is off, and the minimap draws as sharp as it can (D464, K1026)
+
+From the owner via the Head of Games (D464, 2026-12-04): "turn off the big map, since it really isn't helpful unless we can get it higher res. The mini map just needs to have its zoom levels, and make sure it's as high res as possible."
+
+- **`fullscreen.enabled` ships `false`, and a config without the line counts as off.** Only `true` turns it on, so servers upgrading with an old config also get it off. While it's off, `/map`, `/map zoom` and Sneak + F send one gray chat line, "The fullscreen map is switched off on this server.", and nothing else: no boss bar, no frame, no zoom change. Sneak + F still cancels the hand swap for players with `bluemapmini.fullscreen`, so it does nothing but answer. The commands and the permission stay registered, so a server can switch it back on with a reload. Switching it off with a reload closes any fullscreen map that's open. Keeping the commands means a player gets an answer instead of an unknown-command error, and the pack still carries the fullscreen font so turning it back on needs no new download.
+- **The sharp minimap (`hud.sharp: true`, the default).** Each standard cell is drawn as 2 by 2 cells half the size, so a medium map is 64 cells a side in the same 64 GUI pixels. A player's zoom keeps its meaning (blocks per standard cell), so saved zooms and the ground each level shows don't change. At zoom 2, the default, every block gets its own GUI pixel. At zoom 1, where a sharp cell would be half a block, each block takes 2 by 2 cells. It needs an even `hud.cell-pixels`; an odd one, or a font that can't fit the extra rows, falls back to whole cells with a console warning. `hud.sharp: false` gives the old map back for servers that want smaller updates.
+- **This is the ceiling without a new pack design.** BlueMap's low-res tiles hold one color per block at their finest level (its high-res tiles are 3D models), so zoom 2 shows all the detail there is. A font glyph can't be narrower than one GUI pixel, which is 3 by 3 screen pixels at GUI scale 3, so the map can't draw more than one block per GUI pixel either. Getting past that would mean glyphs drawn at a fraction of a GUI pixel with fractional spacing, a resource pack redesign that wasn't started.
+- **`/hud zoom` alone shows the zoom**, how many blocks the map covers, and clickable buttons to zoom in and out, and says when a zoom is the sharpest it draws. There's no keyboard shortcut for minimap zoom, because a server can only see a few keys and Sneak + F is the one the fullscreen map used.
+
+## 2026-12-04: Optional plugins are declared, and Posse loads after BlueMapMini
+
+From the owner via the Head of Games: optional dependencies "need to be accounted for".
+
+- **Posse is declared in `paper-plugin.yml` as optional, loading after BlueMapMini, without the classpath.** The brief asked for Posse to load first. Posse's own file already says BlueMapMini loads before it, so it can see the share event, and declaring the opposite would make a load-order cycle. Declaring the same order from this side keeps it fixed. BlueMapMini reaches Posse through Bukkit's services and Posse's own class loader, at runtime, so the order doesn't change what it sees. Chosen by the Games engineer.
+- **Floodgate** stays declared as optional, before, with the classpath, since it's reached by class name. BlueMapAuth isn't read, so it isn't declared. The README lists each one and what happens without it.

@@ -39,7 +39,7 @@ You need Java 25, Node 22 or newer, and about 1 GB of disk per server while it r
 
 ```bash
 BMM_ACCEPT_EULA=1 test/live/run.sh 26.3                          # the full suite
-BMM_ACCEPT_EULA=1 test/live/run.sh 26.3 suite packurl storage load backoff
+BMM_ACCEPT_EULA=1 test/live/run.sh 26.3 suite packurl storage load loadsharp backoff
 BMM_ACCEPT_EULA=1 test/live/run.sh 26.1.2 suite:coordsonly,onebar
 ```
 
@@ -47,7 +47,9 @@ BMM_ACCEPT_EULA=1 test/live/run.sh 26.1.2 suite:coordsonly,onebar
 | --- | --- | --- |
 | `suite` | Everything players see: map accuracy, icons, the readout, the clock, themes, sharing, hiding rules, one boss bar, updates, pack handling, reloads, icons, action bar, HTTP source, bad data. Pick groups with `suite:<group,group>`, such as `suite:clock,themes,share`. | about 20 min |
 | `suite:clockrate` | Not part of `suite`: what the clock costs a player standing still, at steps of 1, 5 and 10 in-game minutes. | 4 min |
-| `load` | 20 moving bots for a minute: update size, build time and tick. Results depend on how busy the machine is. | 2 min |
+| `suite:sharp`, `suite:fullscreenoff` | Part of `suite`. `sharp` checks the sharp minimap cell for cell against BlueMap's tiles at several zooms and sizes, the zoom line and buttons, update rate and size on a walk, and the whole-cell fallbacks. `fullscreenoff` runs the shipped config: `/map`, `/map zoom` and Sneak + F each give one chat line and nothing else, and a reload that switches it off closes an open map. The other groups use whole cells with the fullscreen map on, so their numbers stay comparable. | about 4 min |
+| `load` | 20 moving bots for a minute: update size, build time and tick. Results depend on how busy the machine is. Uses whole cells. | 2 min |
+| `loadsharp` | The same with the sharp minimap. | 2 min |
 | `packurl` | `public-url` with `{sha1}`, the hosted-pack check, and `/bluemapmini pack export`. | 3 min |
 | `storage` | BlueMap starting 8 times next to the plugin, and BlueMap on SQLite read through the HTTP source. | 6 min |
 | `backoff` | Another plugin owning `/map` and `/hud`, and getting them back once it's removed. | 2 min |
