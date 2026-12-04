@@ -4,7 +4,7 @@ Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE
 
 ## 2026-12-04: Fullscreen map off by default, and the sharp minimap (0.7.0, D464, K1026)
 
-The fullscreen-off rule is meant to fail closed (anything but `true` is off), so it's covered by unit and bot tests. Unit tests pass. The live `sharp` and `fullscreenoff` groups ran once on throwaway Paper 26.3: 39 of 44 passed, and the 5 that failed were test mistakes (the player wasn't teleported to the spot being checked), fixed and not yet rerun. The full suite, `loadsharp` and 26.2 and 26.1.2 haven't been run on 0.7.0 yet.
+The fullscreen-off rule is meant to fail closed (anything but `true` is off), so it's covered by unit and bot tests. Unit tests pass. On throwaway Paper 26.3 the live suite passed 403 of 403 with the `sharp` and `fullscreenoff` groups (one skipped, needing a client classpath), and `load`, `loadsharp`, `storage`, `backoff` and `packurl` all passed. A first run of the new groups caught 5 test mistakes (no teleport to the spot checked), fixed before that run. `loadsharp` with 20 players: p95 4.1 KB compressed, largest 4.4 KB, tick 5.9 ms, against 2.1 KB with whole cells. Not yet run on 0.7.0: 26.2, 26.1.2 and `posse`, including the new Posse load-order entry.
 
 | Promise | Covered by |
 | --- | --- |
