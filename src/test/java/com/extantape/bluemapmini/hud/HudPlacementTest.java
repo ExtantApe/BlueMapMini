@@ -28,6 +28,10 @@ class HudPlacementTest {
     /** A long but ordinary coordinate line, with the clock and time. */
     private static final String LONG_LINE = "-12345 120 -12345 NW";
     private static final String LONG_TIME = "23:55";
+    /** Near the world border, the longest line there is. */
+    private static final String EIGHT_DIGIT_LINE = "-29999984 320 -29999984 NW";
+    /** Half of 1920x1080 at GUI scale 2: a small scale on a large screen. */
+    private static final int SMALL_SCALE_HALF = 1920 / 2 / 2;
 
     private static HudConfig shipped() {
         return HudConfig.from(YamlConfiguration.loadConfiguration(new InputStreamReader(
@@ -39,9 +43,9 @@ class HudPlacementTest {
         HudConfig.Hud hud = shipped().hud();
         assertEquals(HudConfig.OFFSET_X_DEFAULT, hud.offsetX());
         assertEquals(HudConfig.OFFSET_Y_DEFAULT, hud.offsetY());
-        assertEquals(160, hud.coordsOffsetX(), "The owner's choice for coordinates-only mode");
+        assertEquals(205, hud.coordsRightEdge(), "The owner's choice for coordinates-only mode: the right end, 205 right of centre");
         assertEquals(0, hud.coordsOffsetY());
-        assertEquals(HudConfig.COORDS_OFFSET_X_DEFAULT, hud.coordsOffsetX());
+        assertEquals(HudConfig.COORDS_RIGHT_EDGE_DEFAULT, hud.coordsRightEdge());
         assertEquals(HudConfig.COORDS_OFFSET_Y_DEFAULT, hud.coordsOffsetY());
     }
 
@@ -71,16 +75,56 @@ class HudPlacementTest {
         assertEquals(2, capped.coordsOffsetY());
     }
 
+    /**
+     * The pinned coordinate line on every screen checked, from a short line near spawn to the world border's
+     * 8-digit coordinates: its right end is the same 205 pixels out whatever the numbers, it never reaches the
+     * screen's right edge, and it never crosses to the left of centre.
+     */
     @Test
-    void theCoordinateLineFitsOnScreenAtLargeGuiScale() {
+    void thePinnedCoordinateLineFitsEveryScreenWithAnyCoordinates() {
         HudConfig.Hud hud = shipped().hud();
+        String[][] lines = {
+                {"100 64 -200 N", "12:00"},
+                {"-1234 64 -5678 NW", "12:00"},
+                {LONG_LINE, LONG_TIME},
+                {EIGHT_DIGIT_LINE, LONG_TIME},
+                {EIGHT_DIGIT_LINE, null},
+        };
+        int[][] screens = {
+                {1280, 720, 3, NARROWEST_HALF},
+                {1920, 1080, 4, LARGE_SCALE_HALF},
+                {1920, 1080, 2, SMALL_SCALE_HALF},
+        };
+        for (int[] screen : screens) {
+            String where = screen[0] + "x" + screen[1] + " at GUI scale " + screen[2];
+            for (String[] line : lines) {
+                int left = hud.coordsRightEdge() + FrameBuilder.readoutPinnedPlateLeft(line[0], line[1]);
+                int right = hud.coordsRightEdge();
+                assertTrue(right <= screen[3], where + ": right end " + right + " of " + screen[3]);
+                assertTrue(left > 0, where + ", " + line[0] + ": left end " + left + " stays right of centre");
+            }
+        }
+        assertEquals(NARROWEST_HALF - 8, hud.coordsRightEdge(), "An 8 pixel margin on the narrowest screen");
+    }
+
+    /** The plate's last pixel is just left of the right edge, for short and long lines alike. */
+    @Test
+    void longerCoordinatesGrowToTheLeft() {
+        int shortLeft = FrameBuilder.readoutPinnedPlateLeft("100 64 -200 N", "12:00");
+        int longLeft = FrameBuilder.readoutPinnedPlateLeft(EIGHT_DIGIT_LINE, LONG_TIME);
+        assertTrue(longLeft < shortLeft, "The 8-digit line starts further left: " + longLeft + " vs " + shortLeft);
+        for (String[] line : new String[][] {{"100 64 -200 N", "12:00"}, {EIGHT_DIGIT_LINE, LONG_TIME}}) {
+            int width = FrameBuilder.readoutWidth(line[0], line[1]);
+            int plateWidth = width - 1 + FrameBuilder.PLATE_PADDING * 2;
+            assertEquals(0, FrameBuilder.readoutPinnedPlateLeft(line[0], line[1]) + plateWidth, "The plate ends on the offset");
+        }
+    }
+
+    @Test
+    void aPlayersCentredPlaceIsUnchanged() {
+        // Players who moved the line keep it centred on their offset, as before the pin.
         int half = FrameBuilder.readoutPlateHalfWidth(LONG_LINE, LONG_TIME);
-        int right = hud.coordsOffsetX() + half;
-        assertTrue(right <= LARGE_SCALE_HALF, "1920x1080 at GUI scale 4: right edge " + right + " of " + LARGE_SCALE_HALF);
-        assertTrue(hud.coordsOffsetX() - half > 0, "It stays right of centre, clear of the boss bars and chat");
-        // The narrowest common window at its largest scale. Short lines fit; record what a long one does.
-        int shortRight = hud.coordsOffsetX() + FrameBuilder.readoutPlateHalfWidth("100 64 -200 N", "12:00");
-        assertTrue(shortRight <= NARROWEST_HALF, "1280x720 at GUI scale 3, short line: " + shortRight + " of " + NARROWEST_HALF);
+        assertTrue(160 + half <= LARGE_SCALE_HALF, "A line centred at 160 still fits 1080p at scale 4");
     }
 
     @Test

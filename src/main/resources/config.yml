@@ -28,8 +28,11 @@ hud:
   # below the top of the screen at 0, and offset-y adds to that. Players move it with /hud offset or /hud corner.
   offset-x: 0
   offset-y: 4
-  # Where the coordinate line starts in coordinates-only mode (/hud mode coords). Each mode keeps its own place.
-  coords-offset-x: 160
+  # Where the coordinate line sits in coordinates-only mode (/hud mode coords). Each mode keeps its own place.
+  # coords-right-edge is where the line's right end sits, in GUI pixels right of centre, so longer coordinates
+  # grow to the left. 205 keeps it on screen at 1280x720 with GUI scale 3, the narrowest common setup.
+  # /hud corner right in coordinates mode puts a player back on it; /hud offset gives them their own place.
+  coords-right-edge: 205
   coords-offset-y: 0
   # Largest /hud offset y a player may use, and the largest offset-y above. Changing this rebuilds the pack;
   # the two starting offsets don't.

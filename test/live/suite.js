@@ -444,9 +444,13 @@ const GROUPS = {
     check('It sits on a dark plate near the top', fr.plates.length > 0 && fr.plates.every((p) => p.color === 0) && Math.min(...fr.plates.map((p) => p.top)) < 20, `plate top ${Math.min(...fr.plates.map((p) => p.top))}`);
     check('It is far smaller than a map frame', JSON.stringify(b.bars.values().next().value.title).length < 1500, JSON.stringify(b.bars.values().next().value.title).length + ' chars');
 
-    // Where a new player's HUD starts (K1032): the coordinate line at 160, 0, and the minimap 4 pixels down.
+    // Where a new player's HUD starts (K1032): the coordinate line with its right end pinned 205 pixels right of
+    // centre on the top line, and the minimap 4 pixels down.
     const plateTop = (f) => Math.min(...f.plates.map((p) => p.top));
     const middle = (f) => (Math.min(...f.text.map((t) => t.x)) + Math.max(...f.text.map((t) => t.x + t.adv))) / 2;
+    const plateRight = (f) => Math.max(...f.plates.map((p) => p.x + p.width));
+    const plateLeft = (f) => Math.min(...f.plates.map((p) => p.x));
+    const RIGHT_EDGE = 205;
     const zeroTop = plateTop(fr), zeroMid = middle(fr);
     const freshName = `M${Date.now() % 100000}`;
     let m = await join(freshName);
@@ -456,9 +460,18 @@ const GROUPS = {
     let g = await until(mGrid, 5000);
     check('A new player\'s minimap is centred', g && Math.abs(g.left + g.cols * g.step / 2) <= 1, g && `left ${g.left}, ${g.cols} cells`);
     await chat(m, '/hud mode coords', /only coordinates/);
-    let mf = await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 160) <= 1 && f; }, 4000);
-    check('A new player\'s coordinate line starts 160 pixels right of centre', mf, mOnly() && `middle ${middle(mOnly())} vs ${zeroMid}`);
+    let mf = await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && f; }, 4000);
+    check('A new player\'s coordinate line ends 205 pixels right of centre', mf, mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}, centred zero ${zeroMid}`);
     check('and on the top line, where offset 0 puts it', mf && plateTop(mf) === zeroTop, mf && `plate top ${plateTop(mf)} vs ${zeroTop}`);
+    // Longer coordinates grow to the left: at the world border the right end stays put and the left end moves.
+    const nearLeft = mf ? plateLeft(mf) : null;
+    await tp(freshName, -29999984, 100, -29999984, 135);
+    const longLine = () => { const f = mOnly(); return f && /^-29999984 \d+ -29999984 /.test(textLines(f)[0]?.s || '') ? f : null; };
+    const bf = await until(longLine, 6000);
+    check('8-digit coordinates keep the right end at 205', bf && Math.abs(plateRight(bf) - RIGHT_EDGE) <= 1, bf ? `plate ${plateLeft(bf)}..${plateRight(bf)}` : `line ${mOnly() && textLines(mOnly())[0]?.s}`);
+    check('and grow to the left, staying right of centre', bf && nearLeft !== null && plateLeft(bf) < nearLeft && plateLeft(bf) > 0, bf && `left ${plateLeft(bf)} vs ${nearLeft}`);
+    await tp(freshName, 8, 120, -9, 180);
+    await until(() => { const f = mOnly(); return f && /^8 120 -9 /.test(textLines(f)[0]?.s || ''); }, 4000);
     await chat(m, '/hud offset 20 6', /Coordinates moved to 20, 6/);
     mf = await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && f; }, 4000);
     check('/hud offset moves the coordinate line', mf && plateTop(mf) - zeroTop === 6, mf && `middle ${middle(mf)}, top +${plateTop(mf) - zeroTop}`);
@@ -470,6 +483,9 @@ const GROUPS = {
     await m.cleanQuit();
     m = await join(freshName, { keep: true });
     check('Both places are saved', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && plateTop(f) - zeroTop === 6; }, 5000));
+    await chat(m, '/hud corner right', /moved right/);
+    check('/hud corner right puts the line back on the pinned right end', await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && plateTop(f) - zeroTop === 6; }, 4000),
+        mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}`);
     await chat(m, '/hud mode map', /Showing the minimap/);
     const g3 = await until(() => { const x = mGrid(); return x && g && x.top === g.top && x; }, 4000);
     check('including the minimap\'s', g3, mGrid() && `top ${mGrid().top} vs ${g?.top}`);

@@ -207,7 +207,13 @@ public final class HudCommands {
 
     private LiteralArgumentBuilder<CommandSourceStack> cornerOption(String name, int side) {
         return Commands.literal(name).executes(player((p, s) -> {
-            s.settings().moveCurrent(side * plugin.config().hud().cornerX(), s.settings().currentOffsetY());
+            PlayerSettings settings = s.settings();
+            if (settings.coordsOnly && side > 0) {
+                // The coordinate line's right corner is the pinned place, so longer numbers grow left and stay on screen.
+                settings.pinCoordsRight(plugin.config().hud().coordsRightEdge(), settings.currentOffsetY());
+            } else {
+                settings.moveCurrent(side * plugin.config().hud().cornerX(), settings.currentOffsetY());
+            }
             plugin.hud().saveSettings(p, s);
             reply(p, hudName(s) + " moved " + name + ". Fine-tune it with the offset option, because the server can't see your screen width.");
         }));

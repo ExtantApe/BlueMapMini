@@ -22,8 +22,12 @@ public record HudConfig(
      */
     public static final int OFFSET_X_DEFAULT = 0;
     public static final int OFFSET_Y_DEFAULT = 4;
-    /** Where the coordinate line starts in coordinates-only mode: right of centre, on the top line. Chosen by the owner. */
-    public static final int COORDS_OFFSET_X_DEFAULT = 160;
+    /**
+     * Where the coordinate line's right end sits in coordinates-only mode, in GUI pixels right of centre, on the top
+     * line. Longer coordinates grow to the left, so the line stays on screen at 1280x720 with GUI scale 3, where the
+     * edge is 213 pixels out. Chosen by the owner, 2026-12-04.
+     */
+    public static final int COORDS_RIGHT_EDGE_DEFAULT = 205;
     public static final int COORDS_OFFSET_Y_DEFAULT = 0;
 
     public enum Channel { BOSS_BAR, ACTION_BAR }
@@ -75,7 +79,7 @@ public record HudConfig(
                         int cacheChunks, Map<String, String> mapOverrides) {}
 
     public record Hud(boolean enabledByDefault, Channel channel, int updateTicks, int size, int zoom,
-                      int cellPixels, int offsetX, int offsetY, int coordsOffsetX, int coordsOffsetY, int maxOffsetY, int cornerX, boolean coords, boolean coordsOnlyByDefault,
+                      int cellPixels, int offsetX, int offsetY, int coordsRightEdge, int coordsOffsetY, int maxOffsetY, int cornerX, boolean coords, boolean coordsOnlyByDefault,
                       int colorStep, int voidColor, boolean hideWhileFullscreen, boolean hideForOtherBossBar,
                       boolean hideInSpectator, boolean quickHideGesture, String theme, boolean clock, int clockStepMinutes) {}
 
@@ -119,7 +123,7 @@ public record HudConfig(
                 clamp(c.getInt("hud.cell-pixels", 2), 1, 8),
                 c.getInt("hud.offset-x", OFFSET_X_DEFAULT),
                 clamp(c.getInt("hud.offset-y", OFFSET_Y_DEFAULT), 0, maxOffsetY),
-                c.getInt("hud.coords-offset-x", COORDS_OFFSET_X_DEFAULT),
+                c.getInt("hud.coords-right-edge", COORDS_RIGHT_EDGE_DEFAULT),
                 clamp(c.getInt("hud.coords-offset-y", COORDS_OFFSET_Y_DEFAULT), 0, maxOffsetY),
                 maxOffsetY,
                 c.getInt("hud.corner-x", 170),

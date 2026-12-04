@@ -264,7 +264,7 @@ public final class HudManager {
                 full ? settings.fullscreenZoom : settings.zoom, settings.size, settings.currentOffsetX(), settings.currentOffsetY(),
                 settings.showCoords, settings.showMarkers, visiblePlayers(player, session, location), death, session.pattern,
                 coordsLine && !full, frames.themes().resolve(settings.theme),
-                clockMinutes(player.getWorld(), settings));
+                clockMinutes(player.getWorld(), settings), coordsLine && !full && settings.currentPinnedRight());
     }
 
     /**
