@@ -110,4 +110,59 @@ class PlayerSettingsTest {
         assertEquals(4, old.zoom);
         assertTrue(old.showClock, "They never hid the clock");
     }
+
+    private static final org.bukkit.NamespacedKey KEY = new org.bukkit.NamespacedKey("bluemapmini", "settings");
+
+    @Test
+    void newPlayersStartAtTheNewPlaces() {
+        PlayerSettings fresh = PlayerSettings.load(container(), config(null));
+        assertEquals(0, fresh.offsetX);
+        assertEquals(4, fresh.offsetY, "The minimap starts 4 pixels down (K1032)");
+        assertEquals(160, fresh.coordsOffsetX, "The coordinate line starts 160 pixels right of centre");
+        assertEquals(0, fresh.coordsOffsetY);
+    }
+
+    @Test
+    void eachModeKeepsItsOwnPlace() {
+        PersistentDataContainer data = container();
+        PlayerSettings s = PlayerSettings.load(data, config(null));
+        s.coordsOnly = true;
+        s.moveCurrent(20, 6);
+        assertEquals(0, s.offsetX, "Moving the line leaves the minimap alone");
+        assertEquals(4, s.offsetY);
+        s.coordsOnly = false;
+        s.moveCurrent(-30, 8);
+        s.save(data);
+        PlayerSettings loaded = PlayerSettings.load(data, config(null));
+        assertEquals(-30, loaded.currentOffsetX());
+        assertEquals(8, loaded.currentOffsetY());
+        loaded.coordsOnly = true;
+        assertEquals(20, loaded.currentOffsetX());
+        assertEquals(6, loaded.currentOffsetY());
+    }
+
+    @Test
+    void anOldSavedPlaceIsKeptInBothModes() {
+        PersistentDataContainer data = container();
+        // The third format had one place for both modes, then the clock and shares.
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {3, 1, 4, 16, 32, -60, 2, 1, 1, 1, 0, 1, 1});
+        PlayerSettings moved = PlayerSettings.load(data, config(null));
+        assertEquals(-60, moved.offsetX);
+        assertEquals(2, moved.offsetY);
+        assertEquals(-60, moved.coordsOffsetX, "A player who moved their HUD finds it in the same place in both modes");
+        assertEquals(2, moved.coordsOffsetY);
+    }
+
+    @Test
+    void anOldDefaultPlaceTakesTheNewDefaults() {
+        PersistentDataContainer data = container();
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {3, 1, 4, 16, 32, 0, 0, 1, 1, 1, 1, 1, 1});
+        PlayerSettings old = PlayerSettings.load(data, config(null));
+        assertEquals(4, old.offsetY, "0, 0 was the old default, so it moves with the default");
+        assertEquals(160, old.coordsOffsetX);
+        assertEquals(0, old.coordsOffsetY);
+        assertTrue(old.coordsOnly);
+    }
 }

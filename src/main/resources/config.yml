@@ -24,10 +24,15 @@ hud:
   zoom: 2
   # GUI pixels per cell. Changing this rebuilds the resource pack.
   cell-pixels: 2
-  # Starting offset from the top centre of the screen, in GUI pixels.
+  # Where the minimap starts, in GUI pixels from the top centre of the screen. Its top edge is already 11 pixels
+  # below the top of the screen at 0, and offset-y adds to that. Players move it with /hud offset or /hud corner.
   offset-x: 0
-  offset-y: 0
-  # Largest /hud offset y a player may use. Changing this rebuilds the pack.
+  offset-y: 4
+  # Where the coordinate line starts in coordinates-only mode (/hud mode coords). Each mode keeps its own place.
+  coords-offset-x: 160
+  coords-offset-y: 0
+  # Largest /hud offset y a player may use, and the largest offset-y above. Changing this rebuilds the pack;
+  # the two starting offsets don't.
   max-offset-y: 64
   # How far left or right of centre /hud corner moves the map.
   corner-x: 170
@@ -40,7 +45,8 @@ hud:
   theme: classic
   clock:
     # A small clock and the in-game time after the coordinates, in 24-hour time. It's hidden where time
-    # stands still, such as the Nether. Players can hide it with /hud hide clock.
+    # stands still: the Nether, the End, and any world with the advance_time game rule off. Players can hide
+    # it with /hud hide clock.
     enabled: true
     # In-game minutes between clock changes, rounded up to divide the hour: 1, 2, 3, 4, 5, 6, 10, 12, 15,
     # 20, 30 or 60. An in-game minute is under a second, so small steps send more updates while players stand still.

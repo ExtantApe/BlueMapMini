@@ -144,10 +144,10 @@ public final class HudCommands {
                         .then(sizeOption("large")))
                 .then(Commands.literal("offset").then(Commands.argument("x", IntegerArgumentType.integer(-1000, 1000))
                         .then(Commands.argument("y", IntegerArgumentType.integer(0, 1000)).executes(ctx -> withPlayer(ctx, (p, s) -> {
-                            s.settings().offsetX = IntegerArgumentType.getInteger(ctx, "x");
-                            s.settings().offsetY = Math.min(IntegerArgumentType.getInteger(ctx, "y"), plugin.config().hud().maxOffsetY());
+                            s.settings().moveCurrent(IntegerArgumentType.getInteger(ctx, "x"),
+                                    Math.min(IntegerArgumentType.getInteger(ctx, "y"), plugin.config().hud().maxOffsetY()));
                             plugin.hud().saveSettings(p, s);
-                            reply(p, hudName(s) + " moved to " + s.settings().offsetX + ", " + s.settings().offsetY + ".");
+                            reply(p, hudName(s) + " moved to " + s.settings().currentOffsetX() + ", " + s.settings().currentOffsetY() + ".");
                         })))))
                 .then(Commands.literal("corner")
                         .then(cornerOption("left", -1))
@@ -207,7 +207,7 @@ public final class HudCommands {
 
     private LiteralArgumentBuilder<CommandSourceStack> cornerOption(String name, int side) {
         return Commands.literal(name).executes(player((p, s) -> {
-            s.settings().offsetX = side * plugin.config().hud().cornerX();
+            s.settings().moveCurrent(side * plugin.config().hud().cornerX(), s.settings().currentOffsetY());
             plugin.hud().saveSettings(p, s);
             reply(p, hudName(s) + " moved " + name + ". Fine-tune it with the offset option, because the server can't see your screen width.");
         }));

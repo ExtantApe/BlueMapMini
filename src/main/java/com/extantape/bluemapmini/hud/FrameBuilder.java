@@ -180,8 +180,7 @@ public final class FrameBuilder {
         String facing = compass(s.yaw());
         boolean clock = s.clockMinutes() >= 0;
         String time = clock ? time(s.clockMinutes()) : "";
-        int width = ReadoutFont.width(position + facing);
-        if (clock) width += CLOCK_GAP + MapFrame.CLOCK_ADVANCE + TIME_GAP + ReadoutFont.timeWidth(time);
+        int width = readoutWidth(position + facing, clock ? time : null);
         int x = (mapWidth - width) / 2;
         frame.drawPlate(x - PLATE_PADDING, width - 1 + PLATE_PADDING * 2, textRow, themes.plateVariant(index), colors.plate());
         int end = frame.drawReadout(position, x, textRow, colors.text());
@@ -190,6 +189,18 @@ public final class FrameBuilder {
             end = frame.drawClock(themes.clockOffset(index) + theme.clockFrame(s.clockMinutes()), end + CLOCK_GAP, textRow);
             frame.drawTime(time, end + TIME_GAP, textRow, colors.time());
         }
+    }
+
+    /** The coordinate line's width in GUI pixels, without its plate. A null time means no clock. */
+    public static int readoutWidth(String positionAndFacing, String time) {
+        int width = ReadoutFont.width(positionAndFacing);
+        if (time != null) width += CLOCK_GAP + MapFrame.CLOCK_ADVANCE + TIME_GAP + ReadoutFont.timeWidth(time);
+        return width;
+    }
+
+    /** How far the coordinate line's plate reaches either side of its centre, in GUI pixels. */
+    public static int readoutPlateHalfWidth(String positionAndFacing, String time) {
+        return (readoutWidth(positionAndFacing, time) + 1) / 2 + PLATE_PADDING;
     }
 
     /** 24-hour time, such as "07:05". */
