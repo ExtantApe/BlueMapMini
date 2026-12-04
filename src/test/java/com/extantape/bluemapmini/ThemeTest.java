@@ -179,7 +179,7 @@ class ThemeTest {
                 for (int size : new int[] {24, 32, 40}) {
                     for (int offsetY : new int[] {0, 16, 64}) {
                         Snapshot mini = new Snapshot("", 10, 64, -10, 0f, false, 2, size, 0, offsetY, true, false, new int[0], null, true, false, t, minutes);
-                        assertEquals(0, client.totalAdvance(builder.build(mini, new int[size * size]).component()), "minimap, theme " + t);
+                        assertEquals(0, client.totalAdvance(builder.build(mini, new int[builder.cells(mini)]).component()), "minimap, theme " + t);
                         Snapshot coords = new Snapshot("", 10, 64, -10, 0f, false, 2, size, 0, offsetY, true, false, new int[0], null, false, true, t, minutes);
                         assertEquals(0, client.totalAdvance(builder.build(coords, new int[0]).component()), "coordinates only, theme " + t);
                     }

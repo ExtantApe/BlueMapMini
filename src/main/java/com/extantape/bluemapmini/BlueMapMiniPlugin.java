@@ -140,11 +140,18 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         return tiles + "; " + hud.debugLine() + "; pack " + packs.sha1() + ", public-url " + packs.publicUrlStatus();
     }
 
+    /** What /map, /map zoom and Sneak + F say while the fullscreen map is off (D464). */
+    public static final String FULLSCREEN_OFF = "The fullscreen map is switched off on this server.";
+
+    /** Whether the fullscreen map is off, after telling the player so in one plain line. */
+    public boolean refuseIfFullscreenOff(Player player) {
+        if (config.fullscreen().enabled()) return false;
+        player.sendMessage(Component.text(FULLSCREEN_OFF, NamedTextColor.GRAY));
+        return true;
+    }
+
     public void toggleFullscreen(Player player) {
-        if (!config.fullscreen().enabled()) {
-            player.sendMessage(Component.text("The fullscreen map is turned off on this server.", NamedTextColor.RED));
-            return;
-        }
+        if (refuseIfFullscreenOff(player)) return;
         HudSession session = hud.session(player);
         boolean open = !session.fullscreen();
         hud.setFullscreen(player, session, open);
@@ -240,6 +247,11 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     private boolean rebuildPack() {
         ThemeSet themes = ThemeSet.load(getDataFolder().toPath().resolve("themes"), config.hud().theme(), getLogger()::warning);
         fonts = new HudFonts(config, themes);
+        if (fonts.sharpProblem != null) getLogger().warning(fonts.sharpProblem);
+        int step = fonts.minimap.step();
+        getLogger().info("Minimap: " + (fonts.minimapScale > 1 ? "sharp, " : "") + step + " GUI pixel" + (step == 1 ? "" : "s")
+                + " per cell" + (fonts.minimapScale > 1 ? ", one block per cell from zoom 2." : ".")
+                + " Fullscreen map: " + (config.fullscreen().enabled() ? "on." : "switched off."));
         getLogger().info("Themes: " + String.join(", ", themes.themes().stream().map(Theme::id).toList())
                 + ". New players get " + themes.defaultTheme().id() + ".");
         Path iconFolder = getDataFolder().toPath().resolve("icons");
@@ -379,7 +391,8 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
             hud.saveSettings(player, session);
             return;
         }
-        if (config.fullscreen().sneakSwapToggle() && config.fullscreen().enabled() && com.extantape.bluemapmini.Perms.has(player, "bluemapmini.fullscreen")) {
+        // While the fullscreen map is off, the shortcut still answers, so players aren't left guessing (D464).
+        if (config.fullscreen().sneakSwapToggle() && com.extantape.bluemapmini.Perms.has(player, "bluemapmini.fullscreen")) {
             event.setCancelled(true);
             toggleFullscreen(player);
         }

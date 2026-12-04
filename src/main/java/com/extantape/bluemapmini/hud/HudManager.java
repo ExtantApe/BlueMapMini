@@ -148,6 +148,12 @@ public final class HudManager {
         session.lastKey = 0;
     }
 
+    /** Drawn minimap cells per standard cell along a side: 2 when the minimap is sharp, else 1. */
+    public int minimapScale() {
+        FrameBuilder builder = frames;
+        return builder == null ? 1 : builder.minimapScale();
+    }
+
     public void togglePattern(HudSession session) {
         session.pattern = !session.pattern;
         session.lastKey = 0;
@@ -237,7 +243,9 @@ public final class HudManager {
 
     private void closeFullscreenIfExpired(HudSession session) {
         int timeout = config.fullscreen().timeoutSeconds();
-        if (session.fullscreen && timeout > 0 && System.currentTimeMillis() - session.fullscreenOpenedAt > timeout * 1000L) {
+        // A reload that switches the fullscreen map off closes any that are open, so the minimap doesn't stay hidden.
+        boolean switchedOff = !config.fullscreen().enabled();
+        if (session.fullscreen && (switchedOff || timeout > 0 && System.currentTimeMillis() - session.fullscreenOpenedAt > timeout * 1000L)) {
             session.fullscreen = false;
             session.lastKey = 0;
         }
@@ -372,7 +380,7 @@ public final class HudManager {
                         return;
                     }
                     long start = System.nanoTime();
-                    int cells = snapshot.coordsOnly() ? 0 : snapshot.fullscreen() ? config.fullscreen().width() * config.fullscreen().height() : snapshot.size() * snapshot.size();
+                    int cells = builder.cells(snapshot);
                     if (session.grid.length < cells) session.grid = new int[cells];
                     FrameBuilder.Built built = builder.build(snapshot, session.grid);
                     buildNanos.addAndGet(System.nanoTime() - start);

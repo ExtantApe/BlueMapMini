@@ -130,26 +130,34 @@ class RenderTest {
                 PackBuilder.build(config, new HudFonts(config), icons).sha1Hex());
     }
 
-    /** Every cell lands on the right pixels, with no gaps and no drift, at each supported cell size. */
+    /**
+     * Every cell lands on the right pixels, with no gaps and no drift, at each supported cell size, sharp or not. A
+     * sharp map draws twice as many cells per side, each half as wide, so it covers the same pixels.
+     */
     @Test
     void mapIsPixelPerfectInEveryConfiguration() throws IOException {
+        for (boolean sharp : new boolean[] {false, true}) {
         for (int cellPixels : new int[] {1, 2, 3, 4}) {
             for (String channel : List.of("boss-bar", "action-bar")) {
                 YamlConfiguration yaml = yaml();
                 yaml.set("hud.cell-pixels", cellPixels);
                 yaml.set("hud.channel", channel);
+                yaml.set("hud.sharp", sharp);
                 HudConfig config = HudConfig.from(yaml);
                 HudFonts fonts = new HudFonts(config);
+                assertEquals(sharp && cellPixels % 2 == 0 ? 2 : 1, fonts.minimapScale, "sharp " + sharp + " at " + cellPixels + "px");
                 SimulatedClient client = client(config, fonts);
                 FontLayout layout = fonts.minimap;
-                for (int size : new int[] {24, 32, 40}) {
+                int step = layout.step();
+                for (int standard : new int[] {24, 32, 40}) {
+                    int size = standard * fonts.minimapScale;
                     int[] grid = new int[size * size];
                     for (int z = 0; z < size; z++) {
                         for (int x = 0; x < size; x++) grid[z * size + x] = terrain(x, z);
                     }
                     int offsetX = cellPixels == 2 ? 37 : 0;
                     // The tallest maps nearly fill a small screen, so only offset ones that have room.
-                    int offsetRows = size * cellPixels <= 128 ? Math.min(3, fonts.maxOffsetRows) : 0;
+                    int offsetRows = size * step <= 128 ? Math.min(3, fonts.maxOffsetRows) : 0;
                     MapFrame frame = new MapFrame(layout, advances(), size, size, offsetX, offsetRows);
                     frame.drawGrid(grid);
                     Component component = frame.finish();
@@ -159,25 +167,27 @@ class RenderTest {
                     BufferedImage image = new BufferedImage(SCREEN_W, SCREEN_H, BufferedImage.TYPE_INT_ARGB);
                     client.draw(component, image, textY);
 
-                    int left = SCREEN_W / 2 + offsetX - size * cellPixels / 2;
+                    String where = "cell " + cellPixels + "px sharp " + sharp + " " + channel + " size " + size;
+                    assertEquals(standard * cellPixels, size * step, where + ": same size on screen");
+                    int left = SCREEN_W / 2 + offsetX - size * step / 2;
                     int top = textY + layout.rowTop(layout.rowFor(0, size, offsetRows));
                     assertTrue(top >= 0, "Map is off the top of the screen at " + top);
-                    for (int z = 0; z < size * cellPixels; z++) {
-                        for (int x = 0; x < size * cellPixels; x++) {
-                            int expected = 0xFF000000 | grid[z / cellPixels * size + x / cellPixels];
-                            assertEquals(expected, image.getRGB(left + x, top + z),
-                                    "cell " + cellPixels + "px " + channel + " size " + size + " at " + x + "," + z);
+                    for (int z = 0; z < size * step; z++) {
+                        for (int x = 0; x < size * step; x++) {
+                            int expected = 0xFF000000 | grid[z / step * size + x / step];
+                            assertEquals(expected, image.getRGB(left + x, top + z), where + " at " + x + "," + z);
                         }
                     }
                     // Nothing leaks outside the map's rectangle.
                     for (int y = 0; y < SCREEN_H; y++) {
                         for (int x = 0; x < SCREEN_W; x++) {
-                            boolean inside = x >= left && x < left + size * cellPixels && y >= top && y < top + size * cellPixels;
+                            boolean inside = x >= left && x < left + size * step && y >= top && y < top + size * step;
                             if (!inside) assertEquals(0, image.getRGB(x, y) >>> 24, "Stray pixel at " + x + "," + y);
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -266,7 +276,8 @@ class RenderTest {
             FrameBuilder builder = new FrameBuilder(config, fonts, advances(),
                     new MapComposer(cache, config.hud().voidColor(), config.hud().colorStep()), new MarkerService(config.markers()));
             Snapshot with = new Snapshot("world", -1234, -60, 5678, 180f, false, 2, 32, 0, 0, true, false, new int[0], null, false, false);
-            Component frame = builder.build(with, new int[32 * 32]).component();
+            Component frame = builder.build(with, new int[builder.cells(with)]).component();
+            int rows = 32 * fonts.minimapScale;
             assertEquals(0, client.totalAdvance(frame), "Plates and readout must leave the frame centred");
 
             BufferedImage image = new BufferedImage(SCREEN_W, SCREEN_H, BufferedImage.TYPE_INT_ARGB);
@@ -274,13 +285,13 @@ class RenderTest {
                 for (int x = 0; x < SCREEN_W; x++) image.setRGB(x, y, 0xFFECF0F5);
             }
             client.draw(frame, image, BOSS_TEXT_Y);
-            int plateY = BOSS_TEXT_Y + fonts.minimap.rowTop(32 + HudFonts.readoutRowOffset(fonts.minimap)) - 1;
+            int plateY = BOSS_TEXT_Y + fonts.minimap.rowTop(rows + HudFonts.readoutRowOffset(fonts.minimap)) - 1;
             assertEquals(0xFF4A4B4C, image.getRGB(SCREEN_W / 2, plateY), "Dark plate over snow");
-            int mapBottom = BOSS_TEXT_Y + fonts.minimap.rowTop(32);
+            int mapBottom = BOSS_TEXT_Y + fonts.minimap.rowTop(rows);
             assertEquals(0xFFECF0F5, image.getRGB(SCREEN_W / 2, mapBottom), "A gap between the map and the plate");
 
             Snapshot without = new Snapshot("world", -1234, -60, 5678, 180f, false, 2, 32, 0, 0, false, false, new int[0], null, false, false);
-            int plain = client.totalAdvance(builder.build(without, new int[32 * 32]).component());
+            int plain = client.totalAdvance(builder.build(without, new int[builder.cells(without)]).component());
             assertEquals(0, plain);
 
             Snapshot higher = new Snapshot("world", -1234, -59, 5678, 180f, false, 2, 32, 0, 0, true, false, new int[0], null, false, false);
@@ -336,10 +347,13 @@ class RenderTest {
         HudConfig config = config();
         HudFonts fonts = new HudFonts(config);
         try (GridCache cache = new GridCache(new TileStore(new SolidSource()), 64, 600_000, Logger.getAnonymousLogger())) {
-            cache.loadNow("world", 2, 0, 0);
-            cache.loadNow("world", 2, -1, -1);
-            cache.loadNow("world", 2, -1, 0);
-            cache.loadNow("world", 2, 0, -1);
+            // Zoom 2 on a sharp map samples one block per cell, and zoom 4 two.
+            for (int bpc : new int[] {1, 2}) {
+                cache.loadNow("world", bpc, 0, 0);
+                cache.loadNow("world", bpc, -1, -1);
+                cache.loadNow("world", bpc, -1, 0);
+                cache.loadNow("world", bpc, 0, -1);
+            }
             FrameBuilder builder = new FrameBuilder(config, fonts, advances(),
                     new MapComposer(cache, config.hud().voidColor(), config.hud().colorStep()), new MarkerService(config.markers()));
 
@@ -350,9 +364,9 @@ class RenderTest {
             assertNotEquals(base, builder.stateKey(snap(14, 10, 0f, new int[0])), "Moved a cell");
             assertNotEquals(base, builder.stateKey(snap(10, 10, 0f, new int[] {20, 20})), "Another player");
 
-            // Without coordinates, moving inside one cell draws the same picture.
-            Snapshot a = new Snapshot("world", 10, 70, 10, 0f, false, 2, 32, 0, 0, false, false, new int[0], null, false, false);
-            Snapshot b = new Snapshot("world", 11, 70, 11, 0f, false, 2, 32, 0, 0, false, false, new int[0], null, false, false);
+            // Without coordinates, moving inside one cell draws the same picture. At zoom 4 a sharp cell is 2 blocks.
+            Snapshot a = new Snapshot("world", 10, 70, 10, 0f, false, 4, 32, 0, 0, false, false, new int[0], null, false, false);
+            Snapshot b = new Snapshot("world", 11, 70, 11, 0f, false, 4, 32, 0, 0, false, false, new int[0], null, false, false);
             assertEquals(builder.stateKey(a), builder.stateKey(b));
         }
     }
@@ -517,7 +531,7 @@ class RenderTest {
         File folder = new File("build/preview");
         folder.mkdirs();
         try (GridCache cache = new GridCache(new TileStore(new SolidSource()), 64, 600_000, Logger.getAnonymousLogger())) {
-            for (int zoom : new int[] {2, 8}) {
+            for (int zoom : new int[] {1, 2, 4, 8}) {
                 for (int z = -1; z <= 0; z++) {
                     for (int x = -1; x <= 0; x++) cache.loadNow("world", zoom, x, z);
                 }
@@ -587,5 +601,185 @@ class RenderTest {
             frame.drawGrid(grid);
             assertEquals(0, client.totalAdvance(frame.finish()));
         }
+    }
+
+    // ---- K1026: the sharp minimap, and D464: the fullscreen map off by default ----
+
+    @Test
+    void fullscreenIsOffUnlessTheConfigSaysTrue() {
+        assertFalse(config().fullscreen().enabled(), "The shipped config leaves it off");
+        YamlConfiguration missing = yaml();
+        missing.set("fullscreen.enabled", null);
+        assertFalse(HudConfig.from(missing).fullscreen().enabled(), "An old config without the line counts as off");
+        YamlConfiguration on = yaml();
+        on.set("fullscreen.enabled", true);
+        assertTrue(HudConfig.from(on).fullscreen().enabled());
+        YamlConfiguration typo = yaml();
+        typo.set("fullscreen.enabled", "yes please");
+        assertFalse(HudConfig.from(typo).fullscreen().enabled(), "Anything but true counts as off");
+    }
+
+    @Test
+    void sharpIsOnByDefaultAndNeedsAnEvenCellSize() {
+        assertTrue(config().hud().sharp());
+        YamlConfiguration missing = yaml();
+        missing.set("hud.sharp", null);
+        assertTrue(HudConfig.from(missing).hud().sharp(), "A config without the line gets the sharp map");
+
+        HudFonts shipped = new HudFonts(config());
+        assertEquals(2, shipped.minimapScale);
+        assertEquals(1, shipped.minimap.step(), "Cell size 2 draws one GUI pixel per sharp cell");
+        assertEquals(null, shipped.sharpProblem);
+
+        YamlConfiguration off = yaml();
+        off.set("hud.sharp", false);
+        HudFonts whole = new HudFonts(HudConfig.from(off));
+        assertEquals(1, whole.minimapScale);
+        assertEquals(2, whole.minimap.step());
+        assertEquals(null, whole.sharpProblem);
+
+        YamlConfiguration odd = yaml();
+        odd.set("hud.cell-pixels", 3);
+        HudFonts three = new HudFonts(HudConfig.from(odd));
+        assertEquals(1, three.minimapScale);
+        assertTrue(three.sharpProblem != null && three.sharpProblem.contains("even"), three.sharpProblem);
+
+        YamlConfiguration one = yaml();
+        one.set("hud.cell-pixels", 1);
+        HudFonts single = new HudFonts(HudConfig.from(one));
+        assertEquals(1, single.minimapScale);
+        assertEquals(null, single.sharpProblem, "Cell size 1 is already as sharp as it gets, so there's nothing to warn about");
+    }
+
+    @Test
+    void aSharpMinimapThatDoesNotFitFallsBackToWholeCells() {
+        YamlConfiguration tall = yaml();
+        tall.set("hud.max-offset-y", 150);
+        HudFonts fonts = new HudFonts(HudConfig.from(tall));
+        assertEquals(1, fonts.minimapScale);
+        assertEquals(2, fonts.minimap.step());
+        assertTrue(fonts.sharpProblem != null && fonts.sharpProblem.contains("doesn't fit"), fonts.sharpProblem);
+    }
+
+    /** A zoom keeps showing the same stretch of world, sharp or not; a sharp map just splits it into more cells. */
+    @Test
+    void everyZoomShowsTheSameWorldSharpOrNot() {
+        YamlConfiguration off = yaml();
+        off.set("hud.sharp", false);
+        HudConfig wholeConfig = HudConfig.from(off), sharpConfig = config();
+        FrameBuilder whole = new FrameBuilder(wholeConfig, new HudFonts(wholeConfig), advances(), null, new MarkerService(wholeConfig.markers()));
+        FrameBuilder sharp = new FrameBuilder(sharpConfig, new HudFonts(sharpConfig), advances(), null, new MarkerService(sharpConfig.markers()));
+        for (int size : new int[] {24, 32, 40}) {
+            for (int zoom : HudConfig.ZOOM_LEVELS) {
+                Snapshot s = new Snapshot("world", 0, 70, 0, 0f, false, zoom, size, 0, 0, true, false, new int[0], null, false, false);
+                FrameBuilder.Grid w = whole.grid(s), g = sharp.grid(s);
+                assertEquals(new FrameBuilder.Grid(size, size, zoom, 1), w);
+                assertEquals(size * 2, g.width());
+                assertEquals(zoom == 1 ? 1 : zoom / 2, g.bpc(), "zoom " + zoom);
+                assertEquals(zoom == 1 ? 2 : 1, g.magnify(), "zoom " + zoom);
+                assertEquals(FrameBuilder.blocksAcross(size, zoom), g.width() * g.bpc() / g.magnify(), "zoom " + zoom);
+                assertEquals(FrameBuilder.blocksAcross(size, zoom), w.width() * w.bpc());
+            }
+        }
+    }
+
+    /**
+     * At zoom 2 a sharp map gives every block its own GUI pixel, and at zoom 1 each block takes 2 by 2, read on the
+     * simulated client against the tile pixels. Coordinates either side of zero, so floor division is covered.
+     */
+    @Test
+    void aSharpMinimapDrawsEveryBlockAtItsOwnPixel() throws IOException {
+        HudConfig config = config();
+        HudFonts fonts = new HudFonts(config);
+        SimulatedClient client = client(config, fonts);
+        try (GridCache cache = new GridCache(new TileStore(new SolidSource()), 64, 600_000, Logger.getAnonymousLogger())) {
+            for (int z = -1; z <= 0; z++) {
+                for (int x = -1; x <= 0; x++) cache.loadNow("world", 1, x, z);
+            }
+            FrameBuilder builder = new FrameBuilder(config, fonts, advances(),
+                    new MapComposer(cache, config.hud().voidColor(), config.hud().colorStep()), new MarkerService(config.markers()));
+            FontLayout layout = fonts.minimap;
+            int step = layout.step();
+            for (int zoom : new int[] {1, 2}) {
+                for (int[] at : new int[][] {{-7, 5}, {12, -31}, {0, 0}}) {
+                    Snapshot s = new Snapshot("world", at[0], 70, at[1], 180f, false, zoom, 32, 0, 0, false, false, new int[0], null, false, false);
+                    FrameBuilder.Grid g = builder.grid(s);
+                    Component frame = builder.build(s, new int[builder.cells(s)]).component();
+                    assertEquals(0, client.totalAdvance(frame));
+                    BufferedImage image = new BufferedImage(SCREEN_W, SCREEN_H, BufferedImage.TYPE_INT_ARGB);
+                    client.draw(frame, image, BOSS_TEXT_Y);
+                    int side = g.width() * step;
+                    int left = SCREEN_W / 2 - side / 2, top = BOSS_TEXT_Y + layout.rowTop(layout.rowFor(0, g.height(), 0));
+                    int firstX = Math.floorDiv(at[0], g.bpc()) * g.magnify() - g.width() / 2;
+                    int firstZ = Math.floorDiv(at[1], g.bpc()) * g.magnify() - g.height() / 2;
+                    int checked = 0;
+                    for (int py = 0; py < side; py++) {
+                        for (int px = 0; px < side; px++) {
+                            // The player's arrow sits in the middle and the north marker in a corner.
+                            if (Math.abs(px - side / 2) < 8 && Math.abs(py - side / 2) < 8) continue;
+                            if (px < 16 && py < 16) continue;
+                            int blockX = Math.floorDiv(firstX + px / step, g.magnify());
+                            int blockZ = Math.floorDiv(firstZ + py / step, g.magnify());
+                            assertEquals(0xFF000000 | round8(terrain(blockX, blockZ)), image.getRGB(left + px, top + py),
+                                    "zoom " + zoom + " at " + at[0] + "," + at[1] + ", pixel " + px + "," + py);
+                            checked++;
+                        }
+                    }
+                    assertTrue(checked > side * side * 3 / 4);
+                    // Zoom 2 shows 64 blocks across and zoom 1 shows 32, each in the same 64 GUI pixels.
+                    assertEquals(64, side);
+                }
+            }
+        }
+    }
+
+    @Test
+    void theZoomLineSaysWhereTheSharpestViewIs() {
+        assertEquals("Minimap zoom 2: 64 blocks across, one block per pixel, the sharpest it draws.",
+                com.extantape.bluemapmini.command.HudCommands.zoomLine(2, 32, 2, 2));
+        assertEquals("Minimap zoom 1: 32 blocks across.", com.extantape.bluemapmini.command.HudCommands.zoomLine(1, 32, 2, 2));
+        assertEquals("Minimap zoom 64: 1536 blocks across.", com.extantape.bluemapmini.command.HudCommands.zoomLine(64, 24, 2, 2));
+        assertEquals("Minimap zoom 2: 64 blocks across.", com.extantape.bluemapmini.command.HudCommands.zoomLine(2, 32, 1, 2), "Whole cells at 2 pixels aren't one block per pixel");
+        assertEquals("Minimap zoom 1: 40 blocks across, one block per pixel, the sharpest it draws.",
+                com.extantape.bluemapmini.command.HudCommands.zoomLine(1, 40, 1, 1));
+        assertEquals("Minimap zoom 4: 128 blocks across.", com.extantape.bluemapmini.command.HudCommands.zoomLine(4, 32, 2, 2));
+    }
+
+    /** What a sharp update costs next to a whole-cell one, on the same terrain with the same dots. */
+    @Test
+    void sharpUpdatesStayInBudget() throws IOException {
+        YamlConfiguration off = yaml();
+        off.set("hud.sharp", false);
+        int[] sizes = new int[4];
+        double[] micros = new double[2];
+        int i = 0;
+        for (HudConfig config : new HudConfig[] {HudConfig.from(off), config()}) {
+            HudFonts fonts = new HudFonts(config);
+            try (GridCache cache = new GridCache(new TileStore(new SolidSource()), 64, 600_000, Logger.getAnonymousLogger())) {
+                for (int bpc : new int[] {1, 2}) {
+                    for (int z = -1; z <= 0; z++) {
+                        for (int x = -1; x <= 0; x++) cache.loadNow("world", bpc, x, z);
+                    }
+                }
+                FrameBuilder builder = new FrameBuilder(config, fonts, advances(),
+                        new MapComposer(cache, config.hud().voidColor(), config.hud().colorStep()), new MarkerService(config.markers()));
+                int[] others = new int[40];
+                for (int d = 0; d < 20; d++) { others[2 * d] = d * 3 - 30; others[2 * d + 1] = 25 - d * 2; }
+                Snapshot s = new Snapshot("world", 4, 70, -6, -135f, false, 2, 40, 0, 0, true, false, others, null, false, false);
+                int[] grid = new int[builder.cells(s)];
+                int[] bytes = SimulatedClient.packetBytes(builder.build(s, grid).component());
+                sizes[i * 2] = bytes[0];
+                sizes[i * 2 + 1] = bytes[1];
+                for (int r = 0; r < 1000; r++) builder.build(s, grid);
+                long start = System.nanoTime();
+                for (int r = 0; r < 1000; r++) builder.build(s, grid);
+                micros[i] = (System.nanoTime() - start) / 1000.0 / 1000;
+            }
+            i++;
+        }
+        System.out.println("Large minimap, whole cells: " + sizes[0] + " raw, " + sizes[1] + " compressed, " + micros[0] + " us to build");
+        System.out.println("Large minimap, sharp: " + sizes[2] + " raw, " + sizes[3] + " compressed, " + micros[1] + " us to build");
+        assertTrue(sizes[3] < 16 * 1024, "A sharp large minimap update is " + sizes[3] + " bytes compressed");
+        assertTrue(micros[1] < 1000, "A sharp frame took " + micros[1] + " us");
     }
 }

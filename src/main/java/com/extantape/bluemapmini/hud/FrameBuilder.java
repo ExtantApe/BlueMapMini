@@ -46,8 +46,43 @@ public final class FrameBuilder {
 
     public ThemeSet themes() { return themes; }
 
-    private int width(Snapshot s) { return s.fullscreen() ? config.fullscreen().width() : s.size(); }
-    private int height(Snapshot s) { return s.fullscreen() ? config.fullscreen().height() : s.size(); }
+    /** Drawn minimap cells per standard cell along a side: 2 when sharp, else 1. */
+    public int minimapScale() { return fonts.minimapScale; }
+
+    /**
+     * How a map is drawn (K1026). {@code width} and {@code height} are drawn cells, {@code bpc} is blocks per sampled
+     * cell, and {@code magnify} is how many drawn cells each sampled cell takes along a side, for close-ups sharper
+     * than the tiles.
+     */
+    public record Grid(int width, int height, int bpc, int magnify) {
+        /** The drawn cell holding a block, along one axis, relative to the world origin. */
+        int cellOf(int block) { return Math.floorDiv(block, bpc) * magnify; }
+    }
+
+    /**
+     * The grid a snapshot draws. A player's zoom is blocks per standard cell. A sharp minimap draws twice as many cells
+     * per side, each half as wide, so a zoom shows the same stretch of world with each cell covering half as many
+     * blocks. At zoom 1 a sharp cell would be half a block, finer than BlueMap's tiles, so each block takes two.
+     */
+    public Grid grid(Snapshot s) {
+        if (s.fullscreen()) return new Grid(config.fullscreen().width(), config.fullscreen().height(), s.zoom(), 1);
+        int scale = fonts.minimapScale;
+        int side = s.size() * scale;
+        int zoom = Math.max(1, s.zoom());
+        return zoom >= scale ? new Grid(side, side, zoom / scale, 1) : new Grid(side, side, 1, scale / zoom);
+    }
+
+    /** Cells in the grid buffer a snapshot needs. */
+    public int cells(Snapshot s) {
+        if (s.coordsOnly()) return 0;
+        Grid g = grid(s);
+        return g.width() * g.height();
+    }
+
+    /** Blocks across a minimap of {@code size} standard cells at a zoom: what the player sees, whatever the cell size. */
+    public static int blocksAcross(int size, int zoom) {
+        return size * zoom;
+    }
     private int themeIndex(Snapshot s) { return Math.floorMod(s.theme(), themes.size()); }
 
     /** A number that stays the same exactly when a new frame would look the same. */
@@ -65,14 +100,16 @@ public final class FrameBuilder {
             key = key * 31 + (s.pinRight() ? 1 : 0);
             return key;
         }
-        int bpc = s.zoom();
-        int width = width(s), height = height(s);
+        Grid g = grid(s);
+        int bpc = g.bpc();
+        int width = g.width(), height = g.height();
         int cellX = Math.floorDiv(s.blockX(), bpc), cellZ = Math.floorDiv(s.blockZ(), bpc);
         boolean readout = s.showCoords() || s.fullscreen();
         long key = s.mapId().hashCode();
         key = key * 31 + (s.fullscreen() ? 1 : 0);
         key = key * 31 + (s.pattern() ? 1 : 0);
         key = key * 31 + bpc;
+        key = key * 31 + g.magnify();
         key = key * 31 + width;
         key = key * 31 + cellX;
         key = key * 31 + cellZ;
@@ -89,7 +126,9 @@ public final class FrameBuilder {
         if (s.death() != null) key = key * 31 + Arrays.hashCode(s.death());
         if (s.showMarkers()) key = key * 31 + markers.pois(s.mapId()).hashCode();
         if (!s.pattern()) {
-            key = key * 31 + composer.chunkFingerprint(s.mapId(), bpc, cellX - width / 2, cellZ - height / 2, width, height);
+            int m = g.magnify();
+            int sampledWidth = (width + m - 1) / m + 1, sampledHeight = (height + m - 1) / m + 1;
+            key = key * 31 + composer.chunkFingerprint(s.mapId(), bpc, cellX - sampledWidth / 2, cellZ - sampledHeight / 2, sampledWidth, sampledHeight);
         }
         return key;
     }
@@ -100,13 +139,12 @@ public final class FrameBuilder {
         boolean full = s.fullscreen();
         FontLayout layout = full ? fonts.fullscreen : fonts.minimap;
         Theme.Colors colors = themes.get(themeIndex(s)).colors();
-        int width = width(s), height = height(s);
-        int bpc = s.zoom();
-        int centerCellX = Math.floorDiv(s.blockX(), bpc), centerCellZ = Math.floorDiv(s.blockZ(), bpc);
-        int firstX = centerCellX - width / 2, firstZ = centerCellZ - height / 2;
+        Grid g = grid(s);
+        int width = g.width(), height = g.height();
+        int firstX = g.cellOf(s.blockX()) - width / 2, firstZ = g.cellOf(s.blockZ()) - height / 2;
 
         if (s.pattern()) fillPattern(grid, width, height);
-        else composer.fill(grid, s.mapId(), bpc, firstX, firstZ, width, height, full ? config.fullscreen().brightness() : 1.0);
+        else composer.fill(grid, s.mapId(), g.bpc(), firstX, firstZ, width, height, full ? config.fullscreen().brightness() : 1.0, g.magnify());
 
         int offsetRows = full ? 0 : Math.min(fonts.maxOffsetRows, s.offsetY() / layout.step());
         MapFrame frame = new MapFrame(layout, iconAdvances, width, height, full ? 0 : s.offsetX(), offsetRows);
@@ -120,19 +158,19 @@ public final class FrameBuilder {
             List<MarkerService.Poi> pois = markers.pois(s.mapId());
             for (MarkerService.Poi poi : pois) {
                 count += placeMarker(frame, layout, poi.x(), poi.z(), HudIcon.POI, colors.poi(), config.markers().edgeArrows(),
-                        full ? poi.label() : null, colors.text(), firstX, firstZ, width, height, bpc);
+                        full ? poi.label() : null, colors.text(), firstX, firstZ, g);
             }
             int[] death = s.death();
             if (death != null) {
                 count += placeMarker(frame, layout, death[0], death[1], HudIcon.DEATH, colors.death(), config.markers().edgeArrows(),
-                        null, colors.text(), firstX, firstZ, width, height, bpc);
+                        null, colors.text(), firstX, firstZ, g);
             }
         }
 
         int[] others = s.otherPlayers();
         for (int i = 0; i + 1 < others.length; i += 2) {
             placeMarker(frame, layout, others[i], others[i + 1], HudIcon.PLAYER, colors.player(), config.players().edgeArrows(),
-                    null, colors.text(), firstX, firstZ, width, height, bpc);
+                    null, colors.text(), firstX, firstZ, g);
         }
 
         frame.drawIcon(HudIcon.headingForYaw(s.yaw()), width / 2, height / 2, colors.self());
@@ -157,9 +195,10 @@ public final class FrameBuilder {
 
     /** Draws a marker if it's on the map, or an arrow on the edge pointing at it. Returns 1 if it drew. */
     private int placeMarker(MapFrame frame, FontLayout layout, int blockX, int blockZ, int icon, int color, boolean edgeArrow,
-                            String label, int labelColor, int firstX, int firstZ, int width, int height, int bpc) {
-        int x = Math.floorDiv(blockX, bpc) - firstX;
-        int z = Math.floorDiv(blockZ, bpc) - firstZ;
+                            String label, int labelColor, int firstX, int firstZ, Grid g) {
+        int width = g.width(), height = g.height();
+        int x = g.cellOf(blockX) - firstX;
+        int z = g.cellOf(blockZ) - firstZ;
         if (x >= 0 && z >= 0 && x < width && z < height) {
             frame.drawIcon(icon, x, z, color);
             if (label != null && !label.isEmpty()) {
@@ -170,7 +209,9 @@ public final class FrameBuilder {
         }
         if (!edgeArrow) return 0;
         double dx = x - width / 2.0, dz = z - height / 2.0;
-        double scale = Math.min((width / 2.0 - 2) / Math.max(Math.abs(dx), 1e-6), (height / 2.0 - 2) / Math.max(Math.abs(dz), 1e-6));
+        // Arrows sit about 4 pixels in from the edge, whatever the cell size.
+        double inset = Math.max(2, 4 / layout.step());
+        double scale = Math.min((width / 2.0 - inset) / Math.max(Math.abs(dx), 1e-6), (height / 2.0 - inset) / Math.max(Math.abs(dz), 1e-6));
         frame.drawIcon(HudIcon.headingForVector(dx, dz), (int) (width / 2.0 + dx * scale), (int) (height / 2.0 + dz * scale), color);
         return 1;
     }

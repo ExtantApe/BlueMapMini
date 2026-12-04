@@ -32,13 +32,21 @@ public final class MapComposer {
 
     /** Fills {@code grid} from the cache. Cells that aren't loaded yet use the void colour. */
     public void fill(int[] grid, String mapId, int bpc, int firstCellX, int firstCellZ, int width, int height, double brightness) {
+        fill(grid, mapId, bpc, firstCellX, firstCellZ, width, height, brightness, 1);
+    }
+
+    /**
+     * Fills {@code grid}, with each cached cell taking {@code magnify} grid cells along each side. The first cell is
+     * counted in grid cells, so a cached cell is {@code floorDiv(gridCell, magnify)}.
+     */
+    public void fill(int[] grid, String mapId, int bpc, int firstCellX, int firstCellZ, int width, int height, double brightness, int magnify) {
         int currentX = Integer.MIN_VALUE, currentZ = Integer.MIN_VALUE;
         GridCache.Chunk chunk = null;
         for (int z = 0; z < height; z++) {
-            int cellZ = firstCellZ + z;
+            int cellZ = Math.floorDiv(firstCellZ + z, magnify);
             int chunkZ = cellZ >> GridCache.CHUNK_BITS;
             for (int x = 0; x < width; x++) {
-                int cellX = firstCellX + x;
+                int cellX = Math.floorDiv(firstCellX + x, magnify);
                 int chunkX = cellX >> GridCache.CHUNK_BITS;
                 if (chunkX != currentX || chunkZ != currentZ) {
                     chunk = cache.chunk(mapId, bpc, chunkX, chunkZ);

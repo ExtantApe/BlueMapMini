@@ -110,6 +110,7 @@ public final class HudCommands {
                 .then(Commands.literal("zoom").then(Commands.argument("level", StringArgumentType.word())
                         .suggests((ctx, builder) -> suggestZoom(builder))
                         .executes(ctx -> withPlayer(ctx, (p, s) -> {
+                            if (plugin.refuseIfFullscreenOff(p)) return;
                             Integer zoom = parseZoom(StringArgumentType.getString(ctx, "level"), s.settings().fullscreenZoom);
                             if (zoom == null) {
                                 error(p, "Zoom must be in, out or one of 1, 2, 4, 8, 16, 32, 64.");
@@ -126,7 +127,9 @@ public final class HudCommands {
                 .executes(player((p, s) -> setEnabled(p, s, !s.settings().enabled)))
                 .then(Commands.literal("on").executes(player((p, s) -> setEnabled(p, s, true))))
                 .then(Commands.literal("off").executes(player((p, s) -> setEnabled(p, s, false))))
-                .then(Commands.literal("zoom").then(Commands.argument("level", StringArgumentType.word())
+                .then(Commands.literal("zoom")
+                        .executes(player(this::showZoom))
+                        .then(Commands.argument("level", StringArgumentType.word())
                         .suggests((ctx, builder) -> suggestZoom(builder))
                         .executes(ctx -> withPlayer(ctx, (p, s) -> {
                             Integer zoom = parseZoom(StringArgumentType.getString(ctx, "level"), s.settings().zoom);
@@ -134,9 +137,11 @@ public final class HudCommands {
                                 error(p, "Zoom must be in, out or one of 1, 2, 4, 8, 16, 32, 64.");
                                 return;
                             }
+                            boolean changed = zoom != s.settings().zoom;
                             s.settings().zoom = zoom;
                             plugin.hud().saveSettings(p, s);
-                            reply(p, "Minimap zoom is now " + zoom + " blocks per cell.");
+                            if (changed) showZoom(p, s);
+                            else reply(p, zoomLine(s) + (zoom == HudConfig.ZOOM_LEVELS[0] ? " That's as close as it goes." : " That's as far out as it goes."));
                         }))))
                 .then(Commands.literal("size")
                         .then(sizeOption("small"))
@@ -313,6 +318,34 @@ public final class HudCommands {
         return session.settings().coordsOnly ? "Coordinates" : "Minimap";
     }
 
+    /** Says the minimap's zoom and how much world it shows, with buttons to zoom in and out. */
+    private void showZoom(Player player, HudSession session) {
+        Component in = Component.text("[Zoom in]", NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.runCommand("/bluemapmini:hud zoom in"))
+                .hoverEvent(HoverEvent.showText(Component.text("Show less of the world, larger")));
+        Component out = Component.text("[Zoom out]", NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.runCommand("/bluemapmini:hud zoom out"))
+                .hoverEvent(HoverEvent.showText(Component.text("Show more of the world, smaller")));
+        player.sendMessage(Component.text(zoomLine(session) + " ", NamedTextColor.GRAY)
+                .append(in).append(Component.text(" ")).append(out));
+    }
+
+    /**
+     * The zoom in words, such as "Minimap zoom 2: 64 blocks across, one block per pixel." The pixel part is only said
+     * where it's true, so players can find the sharpest view.
+     */
+    private String zoomLine(HudSession session) {
+        return zoomLine(session.settings().zoom, session.settings().size, plugin.hud().minimapScale(), plugin.config().hud().cellPixels());
+    }
+
+    /** See {@link #zoomLine(HudSession)}. {@code scale} is the font's drawn cells per standard cell. */
+    public static String zoomLine(int zoom, int size, int scale, int cellPixels) {
+        String line = "Minimap zoom " + zoom + ": " + com.extantape.bluemapmini.hud.FrameBuilder.blocksAcross(size, zoom) + " blocks across";
+        // A drawn cell is cellPixels / scale GUI pixels wide and covers zoom / scale blocks.
+        boolean onePerPixel = cellPixels / scale == 1 && zoom == scale;
+        return line + (onePerPixel ? ", one block per pixel, the sharpest it draws." : ".");
+    }
+
     private static Integer parseZoom(String text, int current) {
         switch (text.toLowerCase(Locale.ROOT)) {
             case "in": return HudConfig.stepZoom(current, -1);
@@ -354,8 +387,12 @@ public final class HudCommands {
     private int help(CommandSender sender) {
         HudManager hud = plugin.hud();
         sender.sendMessage(Component.text("BlueMapMini", NamedTextColor.AQUA));
-        sender.sendMessage(Component.text("Fullscreen map: toggle, or zoom <n|in|out>. Sneak + F also opens it."));
-        sender.sendMessage(Component.text("Minimap: on, off, mode map or coords, zoom, size, offset, corner, theme, hide and show (coords, players, markers, clock, shares)."));
+        if (plugin.config().fullscreen().enabled()) {
+            sender.sendMessage(Component.text("Fullscreen map: toggle, or zoom <n|in|out>. Sneak + F also opens it."));
+        } else {
+            sender.sendMessage(Component.text(BlueMapMiniPlugin.FULLSCREEN_OFF));
+        }
+        sender.sendMessage(Component.text("Minimap: on, off, mode map or coords, zoom (alone shows it, or in, out or a number), size, offset, corner, theme, hide and show (coords, players, markers, clock, shares)."));
         sender.sendMessage(Component.text("Share your coordinates: /hud share, /hud share <names> or /hud share everyone."));
         if (com.extantape.bluemapmini.Perms.has(sender, "bluemapmini.admin")) {
             sender.sendMessage(Component.text("Admin: /bluemapmini reload, debug, debug dump, debug pattern, pack export."));

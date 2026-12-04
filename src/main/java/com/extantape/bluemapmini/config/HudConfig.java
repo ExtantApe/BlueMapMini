@@ -81,7 +81,8 @@ public record HudConfig(
     public record Hud(boolean enabledByDefault, Channel channel, int updateTicks, int size, int zoom,
                       int cellPixels, int offsetX, int offsetY, int coordsRightEdge, int coordsOffsetY, int maxOffsetY, int cornerX, boolean coords, boolean coordsOnlyByDefault,
                       int colorStep, int voidColor, boolean hideWhileFullscreen, boolean hideForOtherBossBar,
-                      boolean hideInSpectator, boolean quickHideGesture, String theme, boolean clock, int clockStepMinutes) {}
+                      boolean hideInSpectator, boolean quickHideGesture, String theme, boolean clock, int clockStepMinutes,
+                      boolean sharp) {}
 
     public record Commands(List<String> mapNames, List<String> hudNames) {}
 
@@ -137,14 +138,17 @@ public record HudConfig(
                 c.getBoolean("hud.auto-hide.quick-hide-gesture", false),
                 c.getString("hud.theme", "classic").toLowerCase(Locale.ROOT),
                 c.getBoolean("hud.clock.enabled", true),
-                clockStep(c.getInt("hud.clock.step-minutes", CLOCK_STEP_DEFAULT)));
+                clockStep(c.getInt("hud.clock.step-minutes", CLOCK_STEP_DEFAULT)),
+                // Half-size cells, so the minimap draws one block per GUI pixel at zoom 2 (K1026). On when missing.
+                c.getBoolean("hud.sharp", true));
 
         Commands commands = new Commands(
                 nonEmpty(c.getStringList("commands.map-names"), List.of("map", "worldmap")),
                 nonEmpty(c.getStringList("commands.hud-names"), List.of("hud", "minimap")));
 
+        // Off unless the config switches it on (owner, 2026-12-04, D464). An older config without the key is off too.
         Fullscreen fullscreen = new Fullscreen(
-                c.getBoolean("fullscreen.enabled", true),
+                c.contains("fullscreen.enabled", true) && c.getBoolean("fullscreen.enabled", false),
                 c.getBoolean("fullscreen.sneak-swap-toggle", true),
                 clamp(c.getInt("fullscreen.width", 96), 16, 192),
                 clamp(c.getInt("fullscreen.height", 54), 16, 108),
