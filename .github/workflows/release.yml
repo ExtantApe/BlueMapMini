@@ -36,6 +36,9 @@ jobs:
             echo "Tag $GITHUB_REF_NAME doesn't match version $version in build.gradle.kts"; exit 1
           fi
           test -f "docs/releases/$GITHUB_REF_NAME.md" || { echo "Missing docs/releases/$GITHUB_REF_NAME.md"; exit 1; }
+          if grep -qi "unreleased draft" "docs/releases/$GITHUB_REF_NAME.md"; then
+            echo "docs/releases/$GITHUB_REF_NAME.md still says unreleased draft"; exit 1
+          fi
       - run: ./gradlew build
       - name: Publish the release
         env:
