@@ -23,12 +23,11 @@ public record HudConfig(
     public static final int OFFSET_X_DEFAULT = 0;
     public static final int OFFSET_Y_DEFAULT = 4;
     /**
-     * Where the coordinate line's right end sits in coordinates-only mode, in GUI pixels right of centre, on the top
-     * line. Longer coordinates grow to the left, so the line stays on screen at 1280x720 with GUI scale 3, where the
-     * edge is 213 pixels out. Chosen by the owner, 2026-12-04.
+     * Where the coordinate line's right end sits in coordinates-only mode, in GUI pixels right of centre.
+     * Longer coordinates grow to the left. The default leaves 16 pixels at 1280x720 with GUI scale 3.
      */
-    public static final int COORDS_RIGHT_EDGE_DEFAULT = 205;
-    public static final int COORDS_OFFSET_Y_DEFAULT = 0;
+    public static final int COORDS_RIGHT_EDGE_DEFAULT = 197;
+    public static final int COORDS_OFFSET_Y_DEFAULT = 4;
 
     public enum Channel { BOSS_BAR, ACTION_BAR }
 
@@ -82,7 +81,7 @@ public record HudConfig(
                       int cellPixels, int offsetX, int offsetY, int coordsRightEdge, int coordsOffsetY, int maxOffsetY, int cornerX, boolean coords, boolean coordsOnlyByDefault,
                       int colorStep, int voidColor, boolean hideWhileFullscreen, boolean hideForOtherBossBar,
                       boolean hideInSpectator, boolean quickHideGesture, String theme, boolean clock, int clockStepMinutes,
-                      boolean sharp) {}
+                      boolean sharp, boolean coordsRightEdgeConfigured, int legacyCoordsOffsetY) {}
 
     public record Commands(List<String> mapNames, List<String> hudNames) {}
 
@@ -140,7 +139,9 @@ public record HudConfig(
                 c.getBoolean("hud.clock.enabled", true),
                 clockStep(c.getInt("hud.clock.step-minutes", CLOCK_STEP_DEFAULT)),
                 // Half-size cells, so the minimap draws one block per GUI pixel at zoom 2 (K1026). On when missing.
-                c.getBoolean("hud.sharp", true));
+                c.getBoolean("hud.sharp", true),
+                c.get("hud.coords-right-edge", null) instanceof Number,
+                clamp(c.getInt("hud.coords-offset-y", 0), 0, maxOffsetY));
 
         Commands commands = new Commands(
                 nonEmpty(c.getStringList("commands.map-names"), List.of("map", "worldmap")),
