@@ -43,8 +43,11 @@ class HudPlacementTest {
         HudConfig.Hud hud = shipped().hud();
         assertEquals(HudConfig.OFFSET_X_DEFAULT, hud.offsetX());
         assertEquals(HudConfig.OFFSET_Y_DEFAULT, hud.offsetY());
-        assertEquals(205, hud.coordsRightEdge(), "The owner's choice for coordinates-only mode: the right end, 205 right of centre");
-        assertEquals(0, hud.coordsOffsetY());
+        assertEquals(197, hud.coordsRightEdge());
+        assertEquals(4, hud.coordsOffsetY());
+        HudConfig.Hud fallback = HudConfig.from(new YamlConfiguration()).hud();
+        assertEquals(hud.coordsRightEdge(), fallback.coordsRightEdge());
+        assertEquals(hud.coordsOffsetY(), fallback.coordsOffsetY());
         assertEquals(HudConfig.COORDS_RIGHT_EDGE_DEFAULT, hud.coordsRightEdge());
         assertEquals(HudConfig.COORDS_OFFSET_Y_DEFAULT, hud.coordsOffsetY());
     }
@@ -77,7 +80,7 @@ class HudPlacementTest {
 
     /**
      * The pinned coordinate line on every screen checked, from a short line near spawn to the world border's
-     * 8-digit coordinates: its right end is the same 205 pixels out whatever the numbers, it never reaches the
+     * 8-digit coordinates: its right end is the same 197 pixels out whatever the numbers, it never reaches the
      * screen's right edge, and it never crosses to the left of centre.
      */
     @Test
@@ -104,7 +107,7 @@ class HudPlacementTest {
                 assertTrue(left > 0, where + ", " + line[0] + ": left end " + left + " stays right of centre");
             }
         }
-        assertEquals(NARROWEST_HALF - 8, hud.coordsRightEdge(), "An 8 pixel margin on the narrowest screen");
+        assertEquals(NARROWEST_HALF - 16, hud.coordsRightEdge(), "A 16 pixel margin on the narrowest screen");
     }
 
     /** The plate's last pixel is just left of the right edge, for short and long lines alike. */

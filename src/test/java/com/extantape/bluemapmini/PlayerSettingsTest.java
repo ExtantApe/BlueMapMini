@@ -118,8 +118,8 @@ class PlayerSettingsTest {
         PlayerSettings fresh = PlayerSettings.load(container(), config(null));
         assertEquals(0, fresh.offsetX);
         assertEquals(4, fresh.offsetY, "The minimap starts 4 pixels down (K1032)");
-        assertEquals(205, fresh.coordsOffsetX, "The coordinate line's right end sits 205 pixels right of centre");
-        assertEquals(0, fresh.coordsOffsetY);
+        assertEquals(197, fresh.coordsOffsetX);
+        assertEquals(4, fresh.coordsOffsetY);
         assertTrue(fresh.coordsPinnedRight, "New players get the pinned line, so long numbers grow left");
         fresh.coordsOnly = true;
         assertTrue(fresh.currentPinnedRight());
@@ -139,11 +139,11 @@ class PlayerSettingsTest {
         assertFalse(loaded.coordsPinnedRight);
         assertEquals(40, loaded.coordsOffsetX);
         assertEquals(6, loaded.coordsOffsetY);
-        loaded.pinCoordsRight(205, 6);
+        loaded.pinCoordsRight(197, 6);
         loaded.save(data);
         PlayerSettings again = PlayerSettings.load(data, config(null));
         assertTrue(again.coordsPinnedRight);
-        assertEquals(205, again.coordsOffsetX);
+        assertEquals(197, again.coordsOffsetX);
         assertEquals(6, again.coordsOffsetY);
     }
 
@@ -161,6 +161,29 @@ class PlayerSettingsTest {
     }
 
     @Test
+    void pinnedPlayersKeepTheirSavedPlaceWhenTheKeysAreMissing() {
+        YamlConfiguration installed = new YamlConfiguration();
+        YamlConfiguration defaults = new YamlConfiguration();
+        defaults.set("hud.coords-right-edge", 197);
+        defaults.set("hud.coords-offset-y", 4);
+        installed.setDefaults(defaults);
+        HudConfig fallback = HudConfig.from(installed);
+        PersistentDataContainer data = container();
+        data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
+                new int[] {5, 1, 4, 16, 32, 0, 4, 1, 1, 1, 1, 1, 1, 205, 0, 1});
+        PlayerSettings saved = PlayerSettings.load(data, fallback);
+        assertTrue(saved.coordsPinnedRight);
+        assertEquals(205, saved.coordsOffsetX);
+        assertEquals(0, saved.coordsOffsetY);
+
+        PersistentDataContainer freshData = container();
+        PlayerSettings.load(freshData, fallback).save(freshData);
+        PlayerSettings fresh = PlayerSettings.load(freshData, fallback);
+        assertEquals(197, fresh.coordsOffsetX);
+        assertEquals(4, fresh.coordsOffsetY);
+    }
+
+    @Test
     void aFormatFourPlaceIsKeptCentredAndItsDefaultTakesThePin() {
         PersistentDataContainer data = container();
         // Format 4 (test builds only) centred the line, starting at 160, 0.
@@ -168,7 +191,10 @@ class PlayerSettingsTest {
                 new int[] {4, 1, 4, 16, 32, 0, 4, 1, 1, 1, 1, 1, 1, 160, 0});
         PlayerSettings untouched = PlayerSettings.load(data, config(null));
         assertTrue(untouched.coordsPinnedRight);
-        assertEquals(205, untouched.coordsOffsetX);
+        assertEquals(197, untouched.coordsOffsetX);
+        assertEquals(0, untouched.coordsOffsetY);
+        HudConfig fallback = HudConfig.from(new YamlConfiguration());
+        assertEquals(205, PlayerSettings.load(data, fallback).coordsOffsetX);
 
         data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
                 new int[] {4, 1, 4, 16, 32, 0, 4, 1, 1, 1, 1, 1, 1, 120, 8});
@@ -212,11 +238,11 @@ class PlayerSettingsTest {
     }
 
     @Test
-    void anOldDefaultPlaceTakesTheNewDefaults() {
+    void anOldDefaultPlaceKeepsThePreviousCoordsDefaultsWhenTheKeysAreMissing() {
         PersistentDataContainer data = container();
         data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
                 new int[] {3, 1, 4, 16, 32, 0, 0, 1, 1, 1, 1, 1, 1});
-        PlayerSettings old = PlayerSettings.load(data, config(null));
+        PlayerSettings old = PlayerSettings.load(data, HudConfig.from(new YamlConfiguration()));
         assertEquals(4, old.offsetY, "0, 0 was the old default, so it moves with the default");
         assertEquals(205, old.coordsOffsetX);
         assertEquals(0, old.coordsOffsetY);

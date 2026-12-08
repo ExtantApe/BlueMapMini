@@ -11,6 +11,8 @@ public final class PlayerSettings {
     /** The theme is a name, so it survives themes being added or removed. */
     private static final NamespacedKey THEME_KEY = new NamespacedKey("bluemapmini", "theme");
     private static final int FORMAT = 5;
+    /** Right edge used when older settings first migrate to a pinned position. */
+    private static final int LEGACY_COORDS_RIGHT_EDGE = 205;
     /** Saved before the coordinate line could be pinned by its right end. */
     private static final int FORMAT_CENTRED_COORDS = 4;
     /** Format 4's starting place for the coordinate line, which only test builds used. */
@@ -31,8 +33,8 @@ public final class PlayerSettings {
     public int offsetY;
     /**
      * Where the coordinate line sits in coordinates-only mode. Each mode keeps its own place. When pinned right,
-     * coordsOffsetX is where the line's right end sits and follows the server's coords-right-edge; otherwise it's
-     * where the line's centre sits, as the player chose.
+     * coordsOffsetX is where the line's right end sits and follows an explicitly configured coords-right-edge.
+     * For a line the player moved, coordsOffsetX is where its centre sits.
      */
     public int coordsOffsetX;
     public int coordsOffsetY;
@@ -77,9 +79,11 @@ public final class PlayerSettings {
                 settings.offsetX = saved[5];
                 settings.offsetY = saved[6];
                 settings.coordsOffsetY = saved[14];
-                // A pinned line follows the server's setting, so only a player's own place is read back.
+                // A pinned line follows an explicitly configured server edge. Without one, keep its saved edge.
                 settings.coordsPinnedRight = saved[15] != 0;
-                if (!settings.coordsPinnedRight) settings.coordsOffsetX = saved[13];
+                if (!settings.coordsPinnedRight || !config.hud().coordsRightEdgeConfigured()) {
+                    settings.coordsOffsetX = saved[13];
+                }
             } else if (saved[0] == FORMAT_CENTRED_COORDS) {
                 settings.offsetX = saved[5];
                 settings.offsetY = saved[6];
@@ -89,6 +93,8 @@ public final class PlayerSettings {
                 if (saved[13] != FORMAT_CENTRED_COORDS_DEFAULT_X || saved[14] != 0) {
                     settings.coordsOffsetX = saved[13];
                     settings.coordsPinnedRight = false;
+                } else if (!config.hud().coordsRightEdgeConfigured()) {
+                    settings.coordsOffsetX = LEGACY_COORDS_RIGHT_EDGE;
                 }
             } else if (saved[5] != 0 || saved[6] != 0) {
                 // Older versions kept one position for both modes. A player who moved it keeps it in both, so
@@ -96,6 +102,9 @@ public final class PlayerSettings {
                 settings.offsetX = settings.coordsOffsetX = saved[5];
                 settings.offsetY = settings.coordsOffsetY = saved[6];
                 settings.coordsPinnedRight = false;
+            } else {
+                if (!config.hud().coordsRightEdgeConfigured()) settings.coordsOffsetX = LEGACY_COORDS_RIGHT_EDGE;
+                settings.coordsOffsetY = config.hud().legacyCoordsOffsetY();
             }
             settings.showCoords = saved[7] != 0;
             settings.showPlayers = saved[8] != 0;
