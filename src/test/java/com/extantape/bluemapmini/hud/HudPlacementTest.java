@@ -43,8 +43,11 @@ class HudPlacementTest {
         HudConfig.Hud hud = shipped().hud();
         assertEquals(HudConfig.OFFSET_X_DEFAULT, hud.offsetX());
         assertEquals(HudConfig.OFFSET_Y_DEFAULT, hud.offsetY());
-        assertEquals(205, hud.coordsRightEdge(), "The owner's choice for coordinates-only mode: the right end, 205 right of centre");
-        assertEquals(0, hud.coordsOffsetY());
+        assertEquals(197, hud.coordsRightEdge());
+        assertEquals(4, hud.coordsOffsetY());
+        HudConfig.Hud fallback = HudConfig.from(new YamlConfiguration()).hud();
+        assertEquals(197, fallback.coordsRightEdge());
+        assertEquals(4, fallback.coordsOffsetY());
         assertEquals(HudConfig.COORDS_RIGHT_EDGE_DEFAULT, hud.coordsRightEdge());
         assertEquals(HudConfig.COORDS_OFFSET_Y_DEFAULT, hud.coordsOffsetY());
     }
@@ -57,6 +60,15 @@ class HudPlacementTest {
         int top = BOSS_BAR_TEXT_Y + layout.rowTop(rows);
         assertEquals(15, top, "11 pixels from the boss bar's own spacing, plus the 4 pixel default");
         assertEquals(config.hud().offsetY(), rows * layout.step(), "The default is a whole number of cells, so it lands where it says");
+    }
+
+    @Test
+    void theCoordinatePlateStartsClearOfTheTopEdge() {
+        HudConfig config = shipped();
+        FontLayout layout = new HudFonts(config).minimap;
+        int row = config.hud().coordsOffsetY() / layout.step() + HudFonts.readoutRowOffset(layout);
+        int top = BOSS_BAR_TEXT_Y + layout.rowTop(row) - FontLayout.PLATE_MARGIN;
+        assertEquals(17, top);
     }
 
     @Test
@@ -73,11 +85,17 @@ class HudPlacementTest {
         HudConfig.Hud capped = HudConfig.from(small).hud();
         assertEquals(2, capped.offsetY(), "A starting offset past max-offset-y is capped, as /hud offset is");
         assertEquals(2, capped.coordsOffsetY());
+
+        small.set("hud.offset-y", -1);
+        small.set("hud.coords-offset-y", -1);
+        HudConfig.Hud floored = HudConfig.from(small).hud();
+        assertEquals(0, floored.offsetY());
+        assertEquals(0, floored.coordsOffsetY());
     }
 
     /**
      * The pinned coordinate line on every screen checked, from a short line near spawn to the world border's
-     * 8-digit coordinates: its right end is the same 205 pixels out whatever the numbers, it never reaches the
+     * 8-digit coordinates: its right end is the same 197 pixels out whatever the numbers, it never reaches the
      * screen's right edge, and it never crosses to the left of centre.
      */
     @Test
@@ -104,7 +122,7 @@ class HudPlacementTest {
                 assertTrue(left > 0, where + ", " + line[0] + ": left end " + left + " stays right of centre");
             }
         }
-        assertEquals(NARROWEST_HALF - 8, hud.coordsRightEdge(), "An 8 pixel margin on the narrowest screen");
+        assertEquals(16, NARROWEST_HALF - hud.coordsRightEdge(), "Eight more pixels than the previous margin");
     }
 
     /** The plate's last pixel is just left of the right edge, for short and long lines alike. */

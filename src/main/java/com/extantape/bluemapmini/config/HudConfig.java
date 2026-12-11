@@ -27,8 +27,8 @@ public record HudConfig(
      * line. Longer coordinates grow to the left, so the line stays on screen at 1280x720 with GUI scale 3, where the
      * edge is 213 pixels out. Chosen by the owner, 2026-12-04.
      */
-    public static final int COORDS_RIGHT_EDGE_DEFAULT = 205;
-    public static final int COORDS_OFFSET_Y_DEFAULT = 0;
+    public static final int COORDS_RIGHT_EDGE_DEFAULT = 197;
+    public static final int COORDS_OFFSET_Y_DEFAULT = 4;
 
     public enum Channel { BOSS_BAR, ACTION_BAR }
 

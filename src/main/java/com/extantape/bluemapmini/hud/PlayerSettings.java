@@ -22,6 +22,9 @@ public final class PlayerSettings {
     /** Saved before coordinates-only mode existed. */
     private static final int FORMAT_WITHOUT_MODE = 1;
 
+    /** The pinned edge used when loading older settings with no saved coordinate pin. */
+    private static final int PREVIOUS_COORDS_RIGHT_EDGE = 205;
+
     public boolean enabled;
     public int zoom;
     public int fullscreenZoom;
@@ -31,8 +34,7 @@ public final class PlayerSettings {
     public int offsetY;
     /**
      * Where the coordinate line sits in coordinates-only mode. Each mode keeps its own place. When pinned right,
-     * coordsOffsetX is where the line's right end sits and follows the server's coords-right-edge; otherwise it's
-     * where the line's centre sits, as the player chose.
+     * coordsOffsetX marks the line's right end. For a centred line, it marks the centre the player chose.
      */
     public int coordsOffsetX;
     public int coordsOffsetY;
@@ -76,26 +78,30 @@ public final class PlayerSettings {
             if (saved[0] == FORMAT) {
                 settings.offsetX = saved[5];
                 settings.offsetY = saved[6];
+                settings.coordsOffsetX = saved[13];
                 settings.coordsOffsetY = saved[14];
-                // A pinned line follows the server's setting, so only a player's own place is read back.
                 settings.coordsPinnedRight = saved[15] != 0;
-                if (!settings.coordsPinnedRight) settings.coordsOffsetX = saved[13];
             } else if (saved[0] == FORMAT_CENTRED_COORDS) {
                 settings.offsetX = saved[5];
                 settings.offsetY = saved[6];
                 settings.coordsOffsetY = saved[14];
                 // Format 4 centred the line. Its starting place, 160, 0, gets the pinned default; a place the
                 // player chose stays exactly where it was.
-                if (saved[13] != FORMAT_CENTRED_COORDS_DEFAULT_X || saved[14] != 0) {
+                if (saved[13] == FORMAT_CENTRED_COORDS_DEFAULT_X && saved[14] == 0) {
+                    settings.coordsOffsetX = PREVIOUS_COORDS_RIGHT_EDGE;
+                } else {
                     settings.coordsOffsetX = saved[13];
                     settings.coordsPinnedRight = false;
                 }
             } else if (saved[5] != 0 || saved[6] != 0) {
                 // Older versions kept one position for both modes. A player who moved it keeps it in both, so
-                // nothing jumps. 0, 0 was the old default, so it gets the new defaults.
+                // nothing jumps.
                 settings.offsetX = settings.coordsOffsetX = saved[5];
                 settings.offsetY = settings.coordsOffsetY = saved[6];
                 settings.coordsPinnedRight = false;
+            } else {
+                settings.coordsOffsetX = PREVIOUS_COORDS_RIGHT_EDGE;
+                settings.coordsOffsetY = 0;
             }
             settings.showCoords = saved[7] != 0;
             settings.showPlayers = saved[8] != 0;

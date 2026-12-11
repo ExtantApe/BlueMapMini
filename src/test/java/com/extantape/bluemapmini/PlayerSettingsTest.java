@@ -118,8 +118,8 @@ class PlayerSettingsTest {
         PlayerSettings fresh = PlayerSettings.load(container(), config(null));
         assertEquals(0, fresh.offsetX);
         assertEquals(4, fresh.offsetY, "The minimap starts 4 pixels down (K1032)");
-        assertEquals(205, fresh.coordsOffsetX, "The coordinate line's right end sits 205 pixels right of centre");
-        assertEquals(0, fresh.coordsOffsetY);
+        assertEquals(197, fresh.coordsOffsetX);
+        assertEquals(4, fresh.coordsOffsetY);
         assertTrue(fresh.coordsPinnedRight, "New players get the pinned line, so long numbers grow left");
         fresh.coordsOnly = true;
         assertTrue(fresh.currentPinnedRight());
@@ -139,25 +139,29 @@ class PlayerSettingsTest {
         assertFalse(loaded.coordsPinnedRight);
         assertEquals(40, loaded.coordsOffsetX);
         assertEquals(6, loaded.coordsOffsetY);
-        loaded.pinCoordsRight(205, 6);
+        HudConfig.Hud hud = config(null).hud();
+        loaded.pinCoordsRight(hud.coordsRightEdge(), hud.coordsOffsetY());
         loaded.save(data);
         PlayerSettings again = PlayerSettings.load(data, config(null));
         assertTrue(again.coordsPinnedRight);
-        assertEquals(205, again.coordsOffsetX);
-        assertEquals(6, again.coordsOffsetY);
+        assertEquals(197, again.coordsOffsetX);
+        assertEquals(4, again.coordsOffsetY);
     }
 
     @Test
-    void aPinnedLineFollowsTheServersRightEdge() {
+    void aSavedPinnedLineKeepsItsPosition() {
         PersistentDataContainer data = container();
         PlayerSettings s = PlayerSettings.load(data, config(null));
+        s.pinCoordsRight(205, 0);
         s.save(data);
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(
                 PlayerSettingsTest.class.getResourceAsStream("/config.yml"), StandardCharsets.UTF_8));
-        yaml.set("hud.coords-right-edge", 190);
+        yaml.set("hud.coords-right-edge", 197);
+        yaml.set("hud.coords-offset-y", 4);
         PlayerSettings loaded = PlayerSettings.load(data, HudConfig.from(yaml));
         assertTrue(loaded.coordsPinnedRight);
-        assertEquals(190, loaded.coordsOffsetX, "An admin's new right edge reaches players who never moved the line");
+        assertEquals(205, loaded.coordsOffsetX);
+        assertEquals(0, loaded.coordsOffsetY);
     }
 
     @Test
@@ -212,7 +216,7 @@ class PlayerSettingsTest {
     }
 
     @Test
-    void anOldDefaultPlaceTakesTheNewDefaults() {
+    void anOldDefaultPlaceKeepsThePreviousCoordinateDefaults() {
         PersistentDataContainer data = container();
         data.set(KEY, org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY,
                 new int[] {3, 1, 4, 16, 32, 0, 0, 1, 1, 1, 1, 1, 1});
