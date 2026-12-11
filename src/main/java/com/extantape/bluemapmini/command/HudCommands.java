@@ -215,7 +215,7 @@ public final class HudCommands {
             PlayerSettings settings = s.settings();
             if (settings.coordsOnly && side > 0) {
                 // The coordinate line's right corner is the pinned place, so longer numbers grow left and stay on screen.
-                settings.pinCoordsRight(plugin.config().hud().coordsRightEdge(), settings.currentOffsetY());
+                settings.pinCoordsRight(plugin.config().hud());
             } else {
                 settings.moveCurrent(side * plugin.config().hud().cornerX(), settings.currentOffsetY());
             }

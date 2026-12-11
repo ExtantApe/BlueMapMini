@@ -24,9 +24,11 @@ public record HudConfig(
     public static final int OFFSET_Y_DEFAULT = 4;
     /**
      * Where the coordinate line's right end sits in coordinates-only mode, in GUI pixels right of centre.
-     * Longer coordinates grow to the left. The default leaves 16 pixels at 1280x720 with GUI scale 3.
+     * Longer coordinates grow to the left. At 1280x720 with GUI scale 3, there are 213 GUI pixels
+     * from the centre to the right edge. A right end at 197 leaves 16 GUI pixels of space.
      */
     public static final int COORDS_RIGHT_EDGE_DEFAULT = 197;
+    /** Extra space above the coordinate line and clock, in GUI pixels. */
     public static final int COORDS_OFFSET_Y_DEFAULT = 4;
 
     public enum Channel { BOSS_BAR, ACTION_BAR }

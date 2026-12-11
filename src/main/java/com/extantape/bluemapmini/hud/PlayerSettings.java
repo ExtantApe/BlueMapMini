@@ -143,10 +143,10 @@ public final class PlayerSettings {
         }
     }
 
-    /** Puts the coordinate line back on the pinned place: its right end at rightEdge, so longer numbers grow left. */
-    public void pinCoordsRight(int rightEdge, int y) {
-        coordsOffsetX = rightEdge;
-        coordsOffsetY = y;
+    /** Restores the configured coordinates-only position, with longer numbers growing left. */
+    public void pinCoordsRight(HudConfig.Hud hud) {
+        coordsOffsetX = hud.coordsRightEdge();
+        coordsOffsetY = hud.coordsOffsetY();
         coordsPinnedRight = true;
     }
 
