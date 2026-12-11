@@ -139,12 +139,12 @@ class PlayerSettingsTest {
         assertFalse(loaded.coordsPinnedRight);
         assertEquals(40, loaded.coordsOffsetX);
         assertEquals(6, loaded.coordsOffsetY);
-        loaded.pinCoordsRight(197, 6);
+        loaded.pinCoordsRight(config(null).hud());
         loaded.save(data);
         PlayerSettings again = PlayerSettings.load(data, config(null));
         assertTrue(again.coordsPinnedRight);
         assertEquals(197, again.coordsOffsetX);
-        assertEquals(6, again.coordsOffsetY);
+        assertEquals(4, again.coordsOffsetY);
     }
 
     @Test
@@ -163,9 +163,8 @@ class PlayerSettingsTest {
     @Test
     void pinnedPlayersKeepTheirSavedPlaceWhenTheKeysAreMissing() {
         YamlConfiguration installed = new YamlConfiguration();
-        YamlConfiguration defaults = new YamlConfiguration();
-        defaults.set("hud.coords-right-edge", 197);
-        defaults.set("hud.coords-offset-y", 4);
+        YamlConfiguration defaults = YamlConfiguration.loadConfiguration(new InputStreamReader(
+                PlayerSettingsTest.class.getResourceAsStream("/config.yml"), StandardCharsets.UTF_8));
         installed.setDefaults(defaults);
         HudConfig fallback = HudConfig.from(installed);
         PersistentDataContainer data = container();

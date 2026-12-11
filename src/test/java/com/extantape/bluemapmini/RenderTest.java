@@ -491,6 +491,7 @@ class RenderTest {
             assertEquals(width - 16 - 1, span[1], "The plate leaves a 16 pixel margin: " + span[0] + " to " + span[1]);
             assertTrue(span[0] > centre, "It stays right of centre: starts at " + (span[0] - centre));
             assertTrue(span[1] < width, "It's on screen");
+            assertTrue(span[2] >= 8, "The readout and clock clear the top eight pixels");
         }
         assertTrue(longSpan[0] < shortSpan[0], "The 8-digit line grows to the left");
         assertEquals(atZero[2] + 4, shortSpan[2], "The readout and clock start four pixels lower");

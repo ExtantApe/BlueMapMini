@@ -76,6 +76,9 @@ class HudPlacementTest {
         HudConfig.Hud capped = HudConfig.from(small).hud();
         assertEquals(2, capped.offsetY(), "A starting offset past max-offset-y is capped, as /hud offset is");
         assertEquals(2, capped.coordsOffsetY());
+
+        small.set("hud.coords-offset-y", -1);
+        assertEquals(0, HudConfig.from(small).hud().coordsOffsetY());
     }
 
     /**
