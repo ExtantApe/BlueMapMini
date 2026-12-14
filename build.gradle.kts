@@ -54,4 +54,5 @@ tasks.test {
 tasks.jar {
     archiveBaseName.set("BlueMapMini")
     from("LICENSE")
+    from("NOTICE")
 }
