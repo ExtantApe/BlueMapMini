@@ -38,7 +38,7 @@ public final class ShareService {
     public static final String SEND = "bluemapmini.share.send";
     public static final String RECEIVE = "bluemapmini.share.receive";
 
-    static final String OFF_FOR_NOW = "Sharing is off for now.";
+    static final String OFF_FOR_NOW = "Sharing is off for now. An admin was told why.";
     static final String NOT_HERE = "You can't share from here.";
     /** Said whatever share.audience is, since shares follow Posse whenever it's installed (K998). */
     static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: Posse's reach check couldn't be used. "

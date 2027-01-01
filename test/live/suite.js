@@ -490,7 +490,7 @@ const GROUPS = {
     await m.cleanQuit();
     m = await join(freshName, { keep: true });
     check('Both places are saved', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && plateTop(f) - zeroTop === 6; }, 5000));
-    await chat(m, '/hud corner right', /Moved right/);
+    await chat(m, '/hud corner right', /moved right/);
     check('/hud corner right puts the line back on the pinned right end', await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && plateTop(f) - zeroTop === 6; }, 4000),
         mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}`);
     await chat(m, '/hud mode map', /Showing the minimap/);
@@ -1063,8 +1063,8 @@ const GROUPS = {
     check('Settings survive a server restart', g && g.left === 12 - 32 && g.top === 8 + 8, g && `left ${g.left} top ${g.top}`);
     const reachable = await chat(b, '/hud offset 500 500', /moved to 500, 64/);
     check('Offset y is capped at max-offset-y', reachable, reachable);
-    await chat(b, '/hud corner right', /Moved/);
-    await chat(b, '/hud corner center', /Moved/);
+    await chat(b, '/hud corner right', /moved/);
+    await chat(b, '/hud corner center', /moved/);
     await chat(b, '/hud offset 0 0', /moved/);
     await until(() => { const fr = b.hudFrame(pk), gr = fr && gridOf(fr, 2); return gr && gr.left === -32 && gr.top === 8; }, 3000);
     check('offset 0 0 is exactly centred', gridOf(b.hudFrame(pk), 2).left === -32);

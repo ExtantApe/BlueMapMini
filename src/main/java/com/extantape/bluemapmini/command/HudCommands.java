@@ -220,7 +220,7 @@ public final class HudCommands {
                 settings.moveCurrent(side * plugin.config().hud().cornerX(), settings.currentOffsetY());
             }
             plugin.hud().saveSettings(p, s);
-            reply(p, "Moved " + (side == 0 ? "to center" : name) + ". Fine-tune with /hud offset.");
+            reply(p, hudName(s) + " moved " + (side == 0 ? "to center" : name) + ". Fine-tune with " + describe(claimedHud, "/bluemapmini hud") + " offset.");
         }));
     }
 

@@ -167,7 +167,7 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
         if (hud.dots().offForWantOfPosse()) {
             player.sendMessage(Component.text("Other players are hidden for now.", NamedTextColor.YELLOW));
         } else if (hud.dots().offForNoCircles(player)) {
-            player.sendMessage(Component.text("Other players are hidden on this server.", NamedTextColor.YELLOW));
+            player.sendMessage(Component.text("Other players are hidden until circles are set up.", NamedTextColor.YELLOW));
         }
     }
 

@@ -286,9 +286,9 @@ async function joinAll(names) {
     await checkDots('With no circles, Tester is sent no dots', bots.Tester, none);
     await checkDots('and nor is anyone else', bots.Alex, none);
     await checkDots('or another player', bots.Blair, none);
-    const noCirclesTold = await say(bots.Tester, '/hud show players', /Other players are hidden on this server/);
+    const noCirclesTold = await say(bots.Tester, '/hud show players', /Other players are hidden until circles are set up/);
     check('/hud show players says circles aren\'t set up, naming nobody',
-      /because this server hasn't set up player circles/.test(noCirclesTold || '') && !/Alex|Blair|Casey/.test(noCirclesTold || ''), noCirclesTold);
+      /hidden until circles are set up/.test(noCirclesTold || '') && !/Alex|Blair|Casey/.test(noCirclesTold || ''), noCirclesTold);
     badMark = await reloadWith({});
     const noCirclesLine = s.since(badMark).split('\n').find((l) => /Player dots: /.test(l)) || '';
     check('The BlueMapMini log says nobody gets a dot, naming nobody',
