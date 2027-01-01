@@ -178,14 +178,14 @@ async function joinAll(names) {
     await s.run('bmt unlist Tester Alex on', /BMT unlist on listed=false/, 5000);
     dialogs.length = 0;
     marks = Object.fromEntries(Object.entries(bots).map(([n, b]) => [n, b.chat.length]));
-    const nobody = await say(bots.Tester, '/hud share', /nobody you can share|^Sent your/);
+    const nobody = await say(bots.Tester, '/hud share', /Nobody to share with|^Sent your/);
     await sleep(500);
     check('Unlisted: no dialog, and the sender is told there is nobody', dialogs.length === 0 && !!nobody, nobody);
     silent = await offersNothing(bots.Tester, '/hud share ');
     check('Unlisted: Tab offers nobody, not even everyone', silent === true, silent);
     const unlistedAnswer = await say(bots.Tester, '/hud share Alex', /^Not sent|^Sent your/);
     check('Unlisted: naming them gets the offline answer', !!unlistedAnswer && offlineAnswer === unlistedAnswer.replace('Alex', 'Zed'), unlistedAnswer);
-    await say(bots.Tester, '/hud share everyone', /nobody you can share|^Sent your/);
+    await say(bots.Tester, '/hud share everyone', /Nobody to share with|^Sent your/);
     await sleep(600);
     check('Unlisted: Everyone sends them nothing', !heard(bots.Alex, marks.Alex));
     await s.run('bmt unlist Tester Alex off', /BMT unlist off/, 5000);
@@ -197,7 +197,7 @@ async function joinAll(names) {
     // A sender Posse won't let speak is refused before any name is looked at.
     const refusedReal = await say(bots.Casey, '/hud share Alex', /can't share|^Not sent|^Sent your/);
     const refusedFake = await say(bots.Casey, '/hud share Zed', /can't share|^Not sent|^Sent your/);
-    check('A sender who may not speak gets one refusal, the same for any name', /can't share your coordinates where you are/.test(refusedReal || '') && refusedReal === refusedFake, `${refusedReal} | ${refusedFake}`);
+    check('A sender who may not speak gets one refusal, the same for any name', /can't share from here/.test(refusedReal || '') && refusedReal === refusedFake, `${refusedReal} | ${refusedFake}`);
     silent = await offersNothing(bots.Casey, '/hud share ');
     check('and Tab offers them nobody', silent === true, silent);
 
@@ -286,7 +286,7 @@ async function joinAll(names) {
     await checkDots('With no circles, Tester is sent no dots', bots.Tester, none);
     await checkDots('and nor is anyone else', bots.Alex, none);
     await checkDots('or another player', bots.Blair, none);
-    const noCirclesTold = await say(bots.Tester, '/hud show players', /aren't shown on the map/);
+    const noCirclesTold = await say(bots.Tester, '/hud show players', /Other players are hidden on this server/);
     check('/hud show players says circles aren\'t set up, naming nobody',
       /because this server hasn't set up player circles/.test(noCirclesTold || '') && !/Alex|Blair|Casey/.test(noCirclesTold || ''), noCirclesTold);
     badMark = await reloadWith({});
@@ -300,7 +300,7 @@ async function joinAll(names) {
       const refused = await say(bots.Tester, '/hud share everyone', SHARE_ANSWER);
       await sleep(600);
       check(`With no circles, share.audience ${mode}: the share is refused, naming nobody`,
-        /Sharing coordinates is off on this server until player circles are set up/.test(refused || '') && !/Alex|Blair|Casey/.test(refused || ''), refused);
+        /Sharing is off until circles are set up/.test(refused || '') && !/Alex|Blair|Casey/.test(refused || ''), refused);
       check(`and nobody receives it (${mode})`, !Object.entries(bots).some(([n, b]) => n !== 'Tester' && heard(b, froms[n])));
     }
     // The same console warning is logged at most once a minute, so it's checked once for the three modes.
@@ -339,7 +339,7 @@ async function joinAll(names) {
     } else {
       await checkDots('Posse disabled mid-run: no dots', bots.Tester, none);
       check('and the log warns', OFF_WARNING.test(s.since(badMark)));
-      const told = await say(bots.Tester, '/hud show players', /Other players aren't shown on the map right now/);
+      const told = await say(bots.Tester, '/hud show players', /Other players are hidden for now/);
       check('and /hud show players says why there are none', !!told);
       for (const b of Object.values(bots)) await b.cleanQuit();
       await s.stop();
@@ -353,7 +353,7 @@ async function joinAll(names) {
     let mark = s.mark();
     const off = await say(bots.Tester, '/hud share everyone', /Sent your coordinates|off on this server|can receive/);
     await sleep(600);
-    check('The sender is told sharing is off', /Sharing coordinates is off on this server for now/.test(off || ''), off);
+    check('The sender is told sharing is off', /Sharing is off for now/.test(off || ''), off);
     check('and nobody receives anything', !heard(bots.Alex, m));
     check("The log says Posse isn't installed", /share\.audience follows Posse's player groups, and Posse isn't running/.test(s.since(mark)));
     const noPosseTab = await offersNothing(bots.Tester, '/hud share ');
@@ -415,14 +415,14 @@ async function joinAll(names) {
       const lacks = s.log.split('\n').filter((l) => LACKS.test(l));
       check('The console asks for a Posse update, once', lacks.length === 1, lacks.length);
       check('and names nobody', lacks.every((l) => !/Tester|Alex/.test(l)));
-      const told = await say(bots.Tester, '/hud show players', /Other players aren't shown on the map right now/);
+      const told = await say(bots.Tester, '/hud show players', /Other players are hidden for now/);
       check('and /hud show players says why there are none', !!told);
       await reloadWith({ 'players.audience': 'world' });
       await checkDots('and still none with world, since Posse is installed', bots.Tester, none);
       const from = bots.Alex.chat.length;
       const refused = await say(bots.Tester, '/hud share everyone', SHARE_ANSWER);
       await sleep(600);
-      check('A share is refused too', /Sharing coordinates is off on this server for now/.test(refused || '') && !heard(bots.Alex, from), refused);
+      check('A share is refused too', /Sharing is off for now/.test(refused || '') && !heard(bots.Alex, from), refused);
       for (const b of Object.values(bots)) await b.cleanQuit();
       await s.stop();
     }
@@ -451,7 +451,7 @@ async function joinAll(names) {
     mark = s.mark();
     const failedShare = await say(bots.Tester, '/hud share everyone', SHARE_ANSWER);
     await sleep(600);
-    check('A share is refused', /Sharing coordinates is off on this server for now/.test(failedShare || '') && !heard(bots.Alex, from), failedShare);
+    check('A share is refused', /Sharing is off for now/.test(failedShare || '') && !heard(bots.Alex, from), failedShare);
     const failedTab = await offersNothing(bots.Tester, '/hud share ');
     check('and Tab offers nobody, though Alex is online', failedTab === true, failedTab);
     const consoleLines = s.log.split('\n').filter((l) => /Posse|Player dots|Coordinate sharing/.test(l));

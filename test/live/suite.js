@@ -284,7 +284,7 @@ const GROUPS = {
     console.log('  DIALOG ' + dump.slice(0, 3000));
     check('/hud share opens a dialog', dialogs.length === 1, `${dialogs.length} dialogs`);
     check('It offers the people in the world group, and nobody else', /Alex/.test(dump) && /Blair/.test(dump) && /Casey/.test(dump) && !/Drew/.test(dump));
-    check('with a tick box for each and both send buttons', (dump.match(/minecraft:boolean/g) || []).length === 3 && /Send to the people I ticked/.test(dump) && /Send to everyone here \(3\)/.test(dump) && /paper:dialog_click_callback/.test(dump));
+    check('with a tick box for each and both send buttons', (dump.match(/minecraft:boolean/g) || []).length === 3 && /Send to ticked/.test(dump) && /Send to all here \(3\)/.test(dump) && /paper:dialog_click_callback/.test(dump));
     // Pressing the buttons isn't tested: the bot's protocol library has no dialog click packet. They run Paper's
     // own callbacks into the same share code the commands above test.
     for (const b of [alex, blair, casey, drew]) await b.cleanQuit();
@@ -490,7 +490,7 @@ const GROUPS = {
     await m.cleanQuit();
     m = await join(freshName, { keep: true });
     check('Both places are saved', await until(() => { const f = mOnly(); return f && Math.abs(middle(f) - zeroMid - 20) <= 1 && plateTop(f) - zeroTop === 6; }, 5000));
-    await chat(m, '/hud corner right', /moved right/);
+    await chat(m, '/hud corner right', /Moved right/);
     check('/hud corner right puts the line back on the pinned right end', await until(() => { const f = mOnly(); return f && Math.abs(plateRight(f) - RIGHT_EDGE) <= 1 && plateTop(f) - zeroTop === 6; }, 4000),
         mOnly() && `plate ${plateLeft(mOnly())}..${plateRight(mOnly())}`);
     await chat(m, '/hud mode map', /Showing the minimap/);
@@ -1063,8 +1063,8 @@ const GROUPS = {
     check('Settings survive a server restart', g && g.left === 12 - 32 && g.top === 8 + 8, g && `left ${g.left} top ${g.top}`);
     const reachable = await chat(b, '/hud offset 500 500', /moved to 500, 64/);
     check('Offset y is capped at max-offset-y', reachable, reachable);
-    await chat(b, '/hud corner right', /moved/);
-    await chat(b, '/hud corner center', /moved/);
+    await chat(b, '/hud corner right', /Moved/);
+    await chat(b, '/hud corner center', /Moved/);
     await chat(b, '/hud offset 0 0', /moved/);
     await until(() => { const fr = b.hudFrame(pk), gr = fr && gridOf(fr, 2); return gr && gr.left === -32 && gr.top === 8; }, 3000);
     check('offset 0 0 is exactly centred', gridOf(b.hudFrame(pk), 2).left === -32);
@@ -1116,7 +1116,7 @@ const GROUPS = {
     const fm = s.mark();
     const fl = await join('FailDl', { mode: 'fail', settle: 2000 });
     check('A failed download never kicks, even with the pack required', !fl.kicked && fl.ended === null, fl.kicked);
-    check('The player is told the map is off and will try again', fl.chat.some((m) => /couldn't be downloaded, so the map is off for now/.test(m)), fl.chat.slice(-3).join(' | '));
+    check('The player is told the map is off and will try again', fl.chat.some((m) => /Map pack didn't download\. Rejoin to retry/.test(m)), fl.chat.slice(-3).join(' | '));
     check('No map without the pack', fl.frames.length === 0, `${fl.frames.length} frames`);
     check('The console says who and why', /FailDl didn't get the BlueMapMini pack: the download failed/.test(s.since(fm)));
     check('Admins online are warned', admin.chat.some((m) => /FailDl couldn't download the map's pack/.test(m)), admin.chat.slice(-2).join(' | '));

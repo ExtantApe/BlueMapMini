@@ -220,7 +220,7 @@ public final class HudCommands {
                 settings.moveCurrent(side * plugin.config().hud().cornerX(), settings.currentOffsetY());
             }
             plugin.hud().saveSettings(p, s);
-            reply(p, hudName(s) + " moved " + name + ". Fine-tune it with the offset option, because the server can't see your screen width.");
+            reply(p, "Moved " + (side == 0 ? "to center" : name) + ". Fine-tune with /hud offset.");
         }));
     }
 
@@ -302,7 +302,7 @@ public final class HudCommands {
         session.settings().coordsOnly = coordsOnly;
         session.settings().enabled = true;
         plugin.hud().saveSettings(player, session);
-        reply(player, coordsOnly ? "Showing only coordinates. Use /hud mode map to bring the minimap back." : "Showing the minimap.");
+        reply(player, coordsOnly ? "Showing coords only. /hud off or /hud mode map." : "Showing the minimap.");
         explainIfHidden(player, session);
     }
 
