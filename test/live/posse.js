@@ -35,7 +35,7 @@ const SPOTS = { Tester: [0, 0], Alex: [8, 0], Blair: [-8, 0], Casey: [0, 8] };
 const PLAYER_ICON = 16;
 const OFF_WARNING = /Player dots are off: players\.audience follows Posse, and Posse isn't answering/;
 const LACKS = /this Posse can't say whether circles are set up\. Update Posse to 0\.12\.0 or newer/;
-const SHARE_ANSWER = /Sent your coordinates|off on this server|can receive|can't share/;
+const SHARE_ANSWER = /Sent your coordinates|off on this server|Sharing is off|can receive|can't share/;
 
 async function gather(bots) {
   for (const n of Object.keys(bots)) { s.cmd(`tp ${n} ${SPOTS[n][0]} 120 ${SPOTS[n][1]} 180 0`); await sleep(100); }
@@ -162,7 +162,7 @@ async function joinAll(names) {
     let dump = JSON.stringify(dialogs[0] || null);
     check('The share dialog lists the circle-mate', dialogs.length === 1 && /Alex/.test(dump), dump.slice(0, 300));
     check('and nobody outside the circle', !/Blair|Casey/.test(dump));
-    check('and its Everyone button counts only who it may reach', /Send to everyone here \(1\)/.test(dump) && (dump.match(/minecraft:boolean/g) || []).length === 1);
+    check('and its Everyone button counts only who it may reach', /Send to all here \(1\)/.test(dump) && (dump.match(/minecraft:boolean/g) || []).length === 1);
     let tab = await bots.Tester.suggest('/hud share ');
     check('Tab offers the circle-mate and nobody else', Array.isArray(tab) && tab.includes('Alex') && !tab.some((n) => /Blair|Casey/.test(n)), JSON.stringify(tab));
     let silent = await offersNothing(bots.Tester, '/hud share Bl', '/hud share Al');
@@ -351,7 +351,7 @@ async function joinAll(names) {
     bots = await joinAll(['Tester', 'Alex']);
     let m = bots.Alex.chat.length;
     let mark = s.mark();
-    const off = await say(bots.Tester, '/hud share everyone', /Sent your coordinates|off on this server|can receive/);
+    const off = await say(bots.Tester, '/hud share everyone', /Sent your coordinates|off on this server|Sharing is off|can receive/);
     await sleep(600);
     check('The sender is told sharing is off', /Sharing is off for now/.test(off || ''), off);
     check('and nobody receives anything', !heard(bots.Alex, m));
