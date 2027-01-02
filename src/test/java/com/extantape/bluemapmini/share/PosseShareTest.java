@@ -414,7 +414,7 @@ class PosseShareTest {
 
     @Test
     void theEveryoneCountIsOnlyThePlayersPosseAllows() {
-        // The dialog's "Send to everyone here (N)" and the chat list use the size of this list.
+        // The dialog's "Send to all here (N)" and the chat list use the size of this list.
         assertEquals(2, ShareService.pick(tester.player, online(), ShareAudience.POSSE, false, EVERYONE_RECEIVES, circle()).size());
         tester.unlisted.add(casey.player);
         assertEquals(1, ShareService.pick(tester.player, online(), ShareAudience.POSSE, false, EVERYONE_RECEIVES, circle()).size());

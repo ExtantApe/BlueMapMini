@@ -51,7 +51,7 @@ public final class ShareMenu {
         }
         List<Player> candidates = offer.players();
         if (candidates.isEmpty()) {
-            sender.sendMessage(Component.text("There's nobody you can share your coordinates with right now.", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("Nobody to share with right now.", NamedTextColor.YELLOW));
             return;
         }
         if (dialogsWork) {
@@ -76,7 +76,7 @@ public final class ShareMenu {
         }
         Location at = sender.getLocation();
         String more = candidates.size() > listed.size()
-                ? " " + (candidates.size() - listed.size()) + " more can be reached by name or with Everyone." : "";
+                ? " " + (candidates.size() - listed.size()) + " more can be reached by name or with Send to all here." : "";
         DialogBase base = DialogBase.builder(Component.text("Share your coordinates"))
                 .body(List.of(DialogBody.plainMessage(Component.text("You're at " + at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ()
                         + ". Tick who should get them, then send. Only the people you choose will see them." + more))))
@@ -85,10 +85,10 @@ public final class ShareMenu {
                 .afterAction(DialogBase.DialogAfterAction.CLOSE)
                 .build();
         ClickCallback.Options once = ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(5)).build();
-        ActionButton selected = ActionButton.builder(Component.text("Send to the people I ticked"))
+        ActionButton selected = ActionButton.builder(Component.text("Send to ticked"))
                 .action(DialogAction.customClick((view, audience) -> onMainThread(() -> sendTicked(sender, ids, view)), once))
                 .build();
-        ActionButton everyone = ActionButton.builder(Component.text("Send to everyone here (" + candidates.size() + ")"))
+        ActionButton everyone = ActionButton.builder(Component.text("Send to all here (" + candidates.size() + ")"))
                 .tooltip(Component.text("Everyone you could tick, including any not listed"))
                 .action(DialogAction.customClick((view, audience) -> onMainThread(() -> shares.share(sender, null)), once))
                 .build();

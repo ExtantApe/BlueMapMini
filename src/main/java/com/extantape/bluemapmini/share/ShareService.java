@@ -38,13 +38,13 @@ public final class ShareService {
     public static final String SEND = "bluemapmini.share.send";
     public static final String RECEIVE = "bluemapmini.share.receive";
 
-    static final String OFF_FOR_NOW = "Sharing coordinates is off on this server for now. An admin has been told why.";
-    static final String NOT_HERE = "You can't share your coordinates where you are right now.";
+    static final String OFF_FOR_NOW = "Sharing is off for now. An admin was told why.";
+    static final String NOT_HERE = "You can't share from here.";
     /** Said whatever share.audience is, since shares follow Posse whenever it's installed (K998). */
     static final String POSSE_UNAVAILABLE = "Coordinate sharing is off: Posse's reach check couldn't be used. "
             + "Check that Posse is running and up to date.";
     /** Shown when Posse has no circles set up. Names nobody (K998). */
-    static final String NO_CIRCLES = "Sharing coordinates is off on this server until player circles are set up.";
+    static final String NO_CIRCLES = "Sharing is off until circles are set up.";
     static final String NO_CIRCLES_LOG = "Coordinate sharing is off: Posse is installed and has no circles set up, so "
             + "nobody may share. Set up circles in Posse to turn sharing on.";
     static final String OLD_POSSE = "Coordinate sharing is off: this Posse can't say whether circles are set up. "
@@ -295,7 +295,7 @@ public final class ShareService {
         }
         if (recipients.isEmpty()) {
             sender.sendMessage(Component.text(chosen == null || notSent.isEmpty()
-                    ? "There's nobody you can share your coordinates with right now."
+                    ? "Nobody to share with right now."
                     : notSent(notSent), NamedTextColor.YELLOW));
             return;
         }

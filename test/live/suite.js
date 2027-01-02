@@ -272,8 +272,8 @@ const GROUPS = {
       check(`The old audience "${old}" is unknown: sharing stays off, with a warning`, /turned off on this server/.test(gone || '') && /isn't one of/.test(s.since(mk)), gone);
     }
     baseConfig({ 'share.cooldown-seconds': 0, 'share.audience': 'posse' }); await reload();
-    const noPosse = await chat(t, '/hud share Alex', /off on this server|Sent/);
-    check('audience: posse with no Posse installed stays off (fail closed)', /off on this server for now/.test(noPosse || ''), noPosse);
+    const noPosse = await chat(t, '/hud share Alex', /off for now|Sent/);
+    check('audience: posse with no Posse installed stays off (fail closed)', /off for now/.test(noPosse || ''), noPosse);
 
     baseConfig({ 'share.cooldown-seconds': 0 }); await reload();
     const dialogs = [];
@@ -284,7 +284,7 @@ const GROUPS = {
     console.log('  DIALOG ' + dump.slice(0, 3000));
     check('/hud share opens a dialog', dialogs.length === 1, `${dialogs.length} dialogs`);
     check('It offers the people in the world group, and nobody else', /Alex/.test(dump) && /Blair/.test(dump) && /Casey/.test(dump) && !/Drew/.test(dump));
-    check('with a tick box for each and both send buttons', (dump.match(/minecraft:boolean/g) || []).length === 3 && /Send to the people I ticked/.test(dump) && /Send to everyone here \(3\)/.test(dump) && /paper:dialog_click_callback/.test(dump));
+    check('with a tick box for each and both send buttons', (dump.match(/minecraft:boolean/g) || []).length === 3 && /Send to ticked/.test(dump) && /Send to all here \(3\)/.test(dump) && /paper:dialog_click_callback/.test(dump));
     // Pressing the buttons isn't tested: the bot's protocol library has no dialog click packet. They run Paper's
     // own callbacks into the same share code the commands above test.
     for (const b of [alex, blair, casey, drew]) await b.cleanQuit();
@@ -1116,7 +1116,7 @@ const GROUPS = {
     const fm = s.mark();
     const fl = await join('FailDl', { mode: 'fail', settle: 2000 });
     check('A failed download never kicks, even with the pack required', !fl.kicked && fl.ended === null, fl.kicked);
-    check('The player is told the map is off and will try again', fl.chat.some((m) => /couldn't be downloaded, so the map is off for now/.test(m)), fl.chat.slice(-3).join(' | '));
+    check('The player is told the map is off and will try again', fl.chat.some((m) => /Map pack didn't download\. Rejoin to retry/.test(m)), fl.chat.slice(-3).join(' | '));
     check('No map without the pack', fl.frames.length === 0, `${fl.frames.length} frames`);
     check('The console says who and why', /FailDl didn't get the BlueMapMini pack: the download failed/.test(s.since(fm)));
     check('Admins online are warned', admin.chat.some((m) => /FailDl couldn't download the map's pack/.test(m)), admin.chat.slice(-2).join(' | '));

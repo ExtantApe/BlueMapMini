@@ -114,8 +114,7 @@ public final class PackService {
 
     private void reportFailure(Player player, PlayerResourcePackStatusEvent.Status status) {
         if (!player.isOnline()) return;
-        player.sendMessage(Component.text("The map's resource pack couldn't be downloaded, so the map is off for now. "
-                + "It'll try again when you change worlds or rejoin.", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("Map pack didn't download. Rejoin to retry.", NamedTextColor.YELLOW));
         String reason = status == PlayerResourcePackStatusEvent.Status.INVALID_URL ? "the address was invalid"
                 : status == PlayerResourcePackStatusEvent.Status.FAILED_RELOAD ? "it didn't load" : "the download failed";
         plugin.getLogger().warning(player.getName() + " didn't get the BlueMapMini pack: " + reason + ". They're playing without the map."

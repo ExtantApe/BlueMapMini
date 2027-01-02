@@ -165,9 +165,9 @@ public final class BlueMapMiniPlugin extends JavaPlugin implements Listener {
     public void explainIfNoDots(Player player) {
         if (!hud.session(player).settings().showPlayers || !Perms.has(player, "bluemapmini.seeplayers")) return;
         if (hud.dots().offForWantOfPosse()) {
-            player.sendMessage(Component.text("Other players aren't shown on the map right now, because the server's player group rules aren't answering.", NamedTextColor.YELLOW));
+            player.sendMessage(Component.text("Other players are hidden for now.", NamedTextColor.YELLOW));
         } else if (hud.dots().offForNoCircles(player)) {
-            player.sendMessage(Component.text("Other players aren't shown on the map, because this server hasn't set up player circles.", NamedTextColor.YELLOW));
+            player.sendMessage(Component.text("Other players are hidden until circles are set up.", NamedTextColor.YELLOW));
         }
     }
 
