@@ -272,8 +272,8 @@ const GROUPS = {
       check(`The old audience "${old}" is unknown: sharing stays off, with a warning`, /turned off on this server/.test(gone || '') && /isn't one of/.test(s.since(mk)), gone);
     }
     baseConfig({ 'share.cooldown-seconds': 0, 'share.audience': 'posse' }); await reload();
-    const noPosse = await chat(t, '/hud share Alex', /off on this server|Sent/);
-    check('audience: posse with no Posse installed stays off (fail closed)', /off on this server for now/.test(noPosse || ''), noPosse);
+    const noPosse = await chat(t, '/hud share Alex', /off for now|Sent/);
+    check('audience: posse with no Posse installed stays off (fail closed)', /off for now/.test(noPosse || ''), noPosse);
 
     baseConfig({ 'share.cooldown-seconds': 0 }); await reload();
     const dialogs = [];
